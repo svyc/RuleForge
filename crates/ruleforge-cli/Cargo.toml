@@ -1,0 +1,19 @@
+[package]
+name = "ruleforge-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "ruleforge"
+path = "src/main.rs"
+
+[dependencies]
+ruleforge-core.workspace = true
+ruleforge-report.workspace = true
+ruleforge-sigma.workspace = true
+
+[lints]
+workspace = true

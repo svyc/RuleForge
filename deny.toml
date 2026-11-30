@@ -1,0 +1,17 @@
+[licenses]
+allow = ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT"]
+include-dev = true
+# A Fase 0 não tem dependências externas; a allowlist vale à medida que entrarem.
+unused-allowed-license = "allow"
+
+[licenses.private]
+# As crates do próprio workspace não são publicadas; a licença está pendente.
+ignore = true
+
+[bans]
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

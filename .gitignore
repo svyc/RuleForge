@@ -1,0 +1,66 @@
+# ==========================================
+# RULEFORGE - GITIGNORE
+# ==========================================
+
+# Rust
+/target/
+**/*.rs.bk
+
+# Arquivos temporários
+*.tmp
+*.bak
+*.old
+*.swp
+*.swo
+*~
+
+# IDEs
+.idea/
+.vscode/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Segredos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs
+*.log
+/logs/
+
+# Documentação interna
+/DECISIONS.md
+/IMPLEMENTATION_PLAN.md
+/HANDOFF_PROMPT.md
+/OPENCODE_AGENT_STRATEGY.md
+/RUST_STACK_GUIDE.md
+/docs/RUST_STACK_GUIDE.md
+/THREAT_MODEL.md
+
+# Cópias locais dos exemplos canônicos em docs/examples/
+/EXECUTION_EXAMPLE.md
+/datasets/baseline_v1.json
+/examples/terminal_output.txt
+/rules/whoami_v2.yml
+
+# Artefatos gerados
+/reports/
+/coverage/
+/tarpaulin-report.html
+
+# Backups compactados
+*.zip
+*.tar
+*.tar.gz
+
+# Configuração pessoal do OpenCode
+/opencode.json
+/opencode.jsonc
+/.opencode/opencode.json
+/.opencode/opencode.jsonc

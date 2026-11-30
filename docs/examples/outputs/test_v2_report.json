@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "run": {
+    "command": "ruleforge test --rules docs/examples/rules/whoami_v2.yml --dataset docs/examples/datasets/process_creation_demo.jsonl --baseline docs/examples/outputs/baseline_v1.json --report-dir docs/examples/outputs",
+    "created_at": "2026-11-30T10:00:00Z",
+    "tool_version": "0.1.0",
+    "engine": "rsigma 0.28.0",
+    "clock": "fixed",
+    "rules": [
+      {
+        "rule_ref": "49e1f2c3-8a9b-4c1d-9e2f-0123456789ab",
+        "title": "Suspicious Whoami Execution",
+        "rule_hash": "635de7006ce0b854641ad4bddb924cbc6fc44962fed8f3935e518a0a5f866d48",
+        "source_path": "docs/examples/rules/whoami_v2.yml"
+      }
+    ],
+    "datasets": [
+      {
+        "path": "docs/examples/datasets/process_creation_demo.jsonl",
+        "dataset_hash": "e54842820357afb9d3e0eb43064ea36596b4df14b9fc2f51d30cdebb93e5505a",
+        "expectations_hash": "6c834ebd8a5992053c5a42d3812b912113f5b46c053df81bed5ff25d230a7170",
+        "events": 10
+      }
+    ],
+    "limits": {
+      "max_rule_file_bytes": 1048576,
+      "max_event_line_bytes": 1048576,
+      "max_events_per_dataset": 1000000,
+      "max_rules": 100000
+    },
+    "counts": {
+      "rules_total": 1,
+      "rules_excluded": 0,
+      "events_total": 10,
+      "dataset_errors": 0,
+      "evaluation_errors": 0
+    }
+  },
+  "rules": [
+    {
+      "rule_ref": "49e1f2c3-8a9b-4c1d-9e2f-0123456789ab",
+      "title": "Suspicious Whoami Execution",
+      "confusion_matrix": {
+        "tp": 4,
+        "fp": 1,
+        "tn": 3,
+        "fn": 1
+      },
+      "excluded": {
+        "not_applicable": 1,
+        "expected_unknown": 0,
+        "no_expectation": 0
+      },
+      "metrics": {
+        "precision": 0.8,
+        "recall": 0.8,
+        "f1": 0.8,
+        "false_positive_rate": 0.25,
+        "accuracy": 0.7778
+      },
+      "degraded": false,
+      "evaluation_errors": 0
+    }
+  ],
+  "regression": {
+    "baseline": {
+      "rule_hash": "df3cab26370f1c96b8591becb4a6eccdbc7a9208661db843ebf8df75a2366ba5",
+      "dataset_hash": "e54842820357afb9d3e0eb43064ea36596b4df14b9fc2f51d30cdebb93e5505a",
+      "expectations_hash": "6c834ebd8a5992053c5a42d3812b912113f5b46c053df81bed5ff25d230a7170",
+      "created_at": "2026-11-30T10:00:00Z"
+    },
+    "verified_inputs_match": true,
+    "deltas": [
+      {
+        "event_id": "evt-004",
+        "before": "match",
+        "after": "no_match",
+        "expected": "match",
+        "classification": "malicious",
+        "kind": "detection_lost"
+      },
+      {
+        "event_id": "evt-007",
+        "before": "match",
+        "after": "no_match",
+        "expected": "no_match",
+        "classification": "benign",
+        "kind": "noise_removed"
+      }
+    ],
+    "summary": {
+      "detection_lost": 1,
+      "detection_recovered": 0,
+      "noise_removed": 1,
+      "noise_added": 0,
+      "evaluation_degraded": 0,
+      "evaluation_recovered": 0
+    },
+    "metrics_delta": {
+      "precision": 0.0857,
+      "recall": -0.2,
+      "f1": -0.0333,
+      "false_positive_rate": -0.25
+    },
+    "gates": {
+      "fail_on_new_fn": true,
+      "fail_on_evaluation_error": true,
+      "warn_on_new_fp": true
+    },
+    "gate_results": {
+      "fail_on_new_fn": {
+        "value": 1,
+        "passed": false
+      },
+      "fail_on_evaluation_error": {
+        "value": 0,
+        "passed": true
+      },
+      "warn_on_new_fp": {
+        "value": 0,
+        "passed": true,
+        "warning": false
+      }
+    },
+    "passed": false,
+    "interpretation": "Trade-off: redu\u00e7\u00e3o de ru\u00eddo (1 FP removido) com perda de 1 detec\u00e7\u00e3o conhecida (evt-004). O RuleForge N\u00c3O declara que a v2 \u00e9 'melhor' \u2014 ver 'limitations'."
+  },
+  "diagnostics": [],
+  "limitations": "Metricas refletem o comportamento das regras sobre o dataset testado, no motor rsigma 0.28.0; nao constituem garantia de eficacia em producao."
+}

@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/ruleforge-core",
+    "crates/ruleforge-sigma",
+    "crates/ruleforge-report",
+    "crates/ruleforge-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+repository = "https://github.com/svyc/RuleForge"
+
+[workspace.dependencies]
+ruleforge-core = { path = "crates/ruleforge-core" }
+ruleforge-report = { path = "crates/ruleforge-report" }
+ruleforge-sigma = { path = "crates/ruleforge-sigma" }
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+expect_used = "warn"
+unwrap_used = "warn"

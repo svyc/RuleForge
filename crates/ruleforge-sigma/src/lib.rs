@@ -1,0 +1,1 @@
+//! Adaptador do motor Sigma.

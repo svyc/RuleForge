@@ -1,0 +1,25 @@
+title: Suspicious Whoami Execution
+id: 49e1f2c3-8a9b-4c1d-9e2f-0123456789ab
+status: test
+description: |
+    Detects the execution of whoami through command lines.
+    v2 (tuning attempt): adds a filter for verbose '/all' invocations to reduce
+    false positives from monitoring scripts. Didactic example; not a production rule.
+author: RuleForge Demo
+date: 2026-11-15
+modified: 2026-11-30
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        CommandLine|contains: 'whoami'
+    filter_verbose_output:
+        CommandLine|contains: '/all'
+    condition: selection and not filter_verbose_output
+falsepositives:
+    - Administrative monitoring scripts that invoke whoami
+level: medium
+tags:
+    - attack.discovery
+    - attack.t1033
