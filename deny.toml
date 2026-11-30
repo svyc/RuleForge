@@ -8,6 +8,11 @@ unused-allowed-license = "allow"
 # As crates do próprio workspace não são publicadas; a licença está pendente.
 ignore = true
 
+[[licenses.exceptions]]
+# unicode-ident carrega dados do padrão Unicode usados por serde_derive e thiserror-impl.
+crate = "unicode-ident"
+allow = ["Unicode-3.0"]
+
 [bans]
 wildcards = "deny"
 allow-wildcard-paths = true

@@ -148,12 +148,14 @@ Como os dados atravessam cada camada:
 
 ## 4. Contratos de entrada e saída
 
-### 4.1 Tipos centrais (resumo; implementação completa no `RUST_STACK_GUIDE.md`)
+### 4.1 Tipos centrais
+
+O contrato implementado na Fase 1 está em [docs/dataset-v1.md](docs/dataset-v1.md) e nos módulos `model`, `dataset`, `diagnostic`, `hash` e `clock` de `ruleforge-core`. Os tipos de regra e de avaliação abaixo são planejados para fases posteriores.
 
 ```rust
 // ruleforge-core (esqueleto conceitual — ver guia de stack para o modelo completo)
 pub struct SigmaRuleRef { pub rule_id: RuleRef, pub title: String, pub source_path: PathBuf, pub rule_hash: Blake3Hex }
-pub struct DatasetEvent { pub event_id: String, pub event: serde_json::Value, pub labels: Labels, pub expectations: Vec<Expectation> }
+pub struct DatasetEvent { schema_version: u64, pub event_id: EventId, pub event: serde_json::Map<String, serde_json::Value>, pub labels: Labels, expectations: Vec<Expectation> }
 pub struct Labels { pub classification: Classification /* benign|malicious|unknown */, pub technique: Option<String>, pub scenario: Option<String>, pub origin: Option<String> }
 pub struct Expectation { pub rule_ref: RuleRef, pub applicable: bool, pub expected: Expected /* match|no_match|unknown */ }
 pub enum Outcome { Match { evidence: Vec<FieldHit> }, NoMatch, EvaluationError { code: EvalErrCode, message: String } }
@@ -241,7 +243,7 @@ Padrões obrigatórios: erros **estruturados** carregam posição (arquivo, linh
 
 ## 6. Memória e processamento em lotes
 
-- **Streaming**: datasets são lidos linha a linha (`BufReader`) com teto por linha (1 MiB default) — o dataset inteiro não é carregado como texto; eventos parsed são mantidos em memória (MVP: sim, `Vec<DatasetEvent>`; 10⁶ eventos × ~1 KiB ≈ 1 GiB é o teto configurado — acima disso o usuário eleva limites conscientemente). Parsing `serde_json::from_str` por linha com erro posicional.
+- **Streaming**: `BufReader` consome linhas com limite de bytes antes do parsing; os eventos aceitos e diagnósticos ficam em memória. A [leitura da Fase 1](docs/dataset-v1.md#leitura-e-determinismo) limita arquivo, linha e quantidade de registros, e calcula BLAKE3 enquanto consome os bytes.
 - **Profundidade**: `serde_json` limita recursão de `Value` a 128 níveis por padrão (proteção gratuita contra nesting malicioso; documentada como barreira, ADR-014).
 - **Lotes**: avaliação por bloco (`batch_size` default 10.000 eventos × todas as regras carregadas) para emitir progresso (`tracing`) e manter picos de memória previsíveis; um `EvaluationOutcome` por par é acumulado e agregado no fim (ordenação estável antes da renderização).
 - **YAML de regras**: checagem de tamanho antes de ler; o parse delegado ao `rsigma-parser` (que usa `yaml_serde` 0.10 internamente) — limites do YAML são do motor; os nossos limites de arquivo valem antes.
