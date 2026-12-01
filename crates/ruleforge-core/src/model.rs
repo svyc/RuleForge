@@ -165,6 +165,17 @@ pub enum ExclusionReason {
     ExpectedUnknown,
 }
 
+impl ExclusionReason {
+    /// Nome estável do motivo (snake_case).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NoExpectation => "no_expectation",
+            Self::NotApplicable => "not_applicable",
+            Self::ExpectedUnknown => "expected_unknown",
+        }
+    }
+}
+
 /// Expectativa efetiva para um par `(rule_ref, event_id)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PairExpectation {

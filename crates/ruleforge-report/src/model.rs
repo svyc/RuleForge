@@ -1,0 +1,157 @@
+//! Modelo de relatório (contrato JSON v1) e conversões a partir dos tipos do núcleo.
+
+use std::{collections::BTreeMap, time::SystemTime};
+
+use ruleforge_core::{
+    metrics::{ConfusionMatrix, MetricValue, accuracy, f1, fpr, precision, recall},
+};
+use serde::Serialize;
+
+/// Versão do schema do relatório.
+pub const REPORT_SCHEMA_VERSION: u64 = 1;
+
+/// Timestamp determinístico de criação.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct CreatedAt {
+    /// Segundos desde a época Unix.
+    pub secs: u64,
+    /// Nanossegundos do segundo.
+    pub nanos: u32,
+}
+
+impl CreatedAt {
+    /// Converte um instante do relógio injetável em timestamp determinístico.
+    pub fn from_system_time(time: SystemTime) -> Self {
+        let duration = time
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        Self {
+            secs: duration.as_secs(),
+            nanos: duration.subsec_nanos(),
+        }
+    }
+}
+
+/// Relatório de um run de avaliação.
+#[derive(Debug, Clone, Serialize)]
+pub struct Report {
+    /// Versão do schema.
+    pub schema_version: u64,
+    /// Versão da ferramenta.
+    pub tool_version: String,
+    /// Versão do motor.
+    pub engine_version: String,
+    /// Instante de criação (relógio injetável).
+    pub created_at: CreatedAt,
+    /// Identidade do dataset.
+    pub dataset: DatasetInfo,
+    /// Uma entrada por regra avaliada.
+    pub rules: Vec<RuleReport>,
+    /// Diagnósticos de dataset (linhas inválidas etc.).
+    pub dataset_errors: Vec<String>,
+    /// Diagnósticos de regra (duplicadas, placeholders, avisos etc.).
+    pub rule_diagnostics: Vec<String>,
+}
+
+/// Identidade e contagem do dataset.
+#[derive(Debug, Clone, Serialize)]
+pub struct DatasetInfo {
+    /// Caminho do arquivo.
+    pub path: String,
+    /// BLAKE3 dos bytes originais, em hexadecimal.
+    pub dataset_hash: String,
+    /// Número de eventos aceitos.
+    pub event_count: usize,
+}
+
+/// Resultado por regra.
+#[derive(Debug, Clone, Serialize)]
+pub struct RuleReport {
+    /// Referência estável da regra.
+    pub rule_ref: String,
+    /// Título da regra.
+    pub title: String,
+    /// Nível de severidade, quando presente.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+    /// Verdadeiro quando a regra teve erros de avaliação.
+    pub degraded: bool,
+    /// Matriz de confusão.
+    pub matrix: MatrixReport,
+    /// Métricas null-aware.
+    pub metrics: MetricsReport,
+    /// Eventos excluídos por motivo.
+    pub excluded_by_reason: BTreeMap<String, u64>,
+}
+
+/// Matriz de confusão serializável.
+#[derive(Debug, Clone, Serialize)]
+pub struct MatrixReport {
+    /// Verdadeiros positivos.
+    pub tp: u64,
+    /// Falsos positivos.
+    pub fp: u64,
+    /// Verdadeiros negativos.
+    pub tn: u64,
+    /// Falsos negativos.
+    #[serde(rename = "fn")]
+    pub fn_: u64,
+    /// Pares com erro de avaliação.
+    pub errors: u64,
+    /// Eventos excluídos.
+    pub excluded: u64,
+}
+
+/// Métricas por regra.
+#[derive(Debug, Clone, Serialize)]
+pub struct MetricsReport {
+    /// Precisão.
+    pub precision: Metric,
+    /// Recall (taxa de detecção).
+    pub recall: Metric,
+    /// F1.
+    pub f1: Metric,
+    /// Taxa de falsos positivos.
+    pub fpr: Metric,
+    /// Acurácia informativa.
+    pub accuracy: Metric,
+}
+
+/// Uma métrica: valor ou motivo de indisponibilidade.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Metric {
+    /// Valor, quando calculável.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<f64>,
+    /// Motivo, quando o denominador é zero.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
+}
+
+impl From<MetricValue> for Metric {
+    fn from(value: MetricValue) -> Self {
+        match value {
+            MetricValue::Value(value) => Metric {
+                value: Some(value),
+                reason: None,
+            },
+            MetricValue::Null { reason } => Metric {
+                value: None,
+                reason: Some(reason),
+            },
+        }
+    }
+}
+
+impl MetricsReport {
+    /// Deriva as cinco métricas a partir da matriz.
+    pub fn from_matrix(matrix: &ConfusionMatrix) -> Self {
+        Self {
+            precision: precision(matrix).into(),
+            recall: recall(matrix).into(),
+            f1: f1(matrix).into(),
+            fpr: fpr(matrix).into(),
+            accuracy: accuracy(matrix).into(),
+        }
+    }
+}
