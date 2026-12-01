@@ -10,6 +10,11 @@ name: CI
       - main
       - develop
   workflow_dispatch:
+    inputs:
+      sigmahq:
+        description: Verify pinned public SigmaHQ rules (requires network)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,6 +55,51 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Run tests
         run: cargo test --locked --workspace
+      - name: Smoke-test the release CLI
+        shell: bash
+        run: |
+          cargo build --locked --release -p ruleforge-cli
+          bin=./target/release/ruleforge
+          out=$(mktemp -d "$RUNNER_TEMP/ruleforge-smoke.XXXXXX")
+          rules=docs/examples/rules
+          dataset=docs/examples/datasets/process_creation_demo.jsonl
+
+          "$bin" validate --rules "$rules/whoami_v1.yml"
+          "$bin" dataset check --dataset "$dataset"
+          "$bin" baseline create --rules "$rules/whoami_v1.yml" \
+            --dataset "$dataset" -o "$out/baseline.json"
+          "$bin" baseline check --rules "$rules/whoami_v1.yml" \
+            --dataset "$dataset" --baseline "$out/baseline.json"
+
+          status=0
+          "$bin" test --rules "$rules/whoami_v2.yml" --dataset "$dataset" \
+            --baseline "$out/baseline.json" --report-dir "$out/regression" || status=$?
+          test "$status" -eq 1
+          jq -e '.rules[0] | .matrix.fn == 1 and .regression.fail_on_new_fn == "fail"
+            and ([.regression.deltas[].event_id] == ["evt-004", "evt-007"])' \
+            "$out/regression/report.json"
+          grep -F '| fail_on_new_fn | FAIL |' "$out/regression/report.md"
+
+          cp "$dataset" "$out/invalid.jsonl"
+          printf '%s\n' 'not-json' >> "$out/invalid.jsonl"
+          status=0
+          "$bin" test --rules "$rules/whoami_v1.yml" --dataset "$out/invalid.jsonl" \
+            --baseline "$out/baseline.json" --report-dir "$out/invalid" || status=$?
+          test "$status" -eq 2
+          jq -e '(has("baseline") | not) and (.dataset_errors | length == 1)' \
+            "$out/invalid/report.json"
+
+          "$bin" fp analyze --rules "$rules/whoami_v1.yml" --dataset "$dataset" \
+            --candidate "$rules/whoami_v2.yml" --format json > "$out/fp.json"
+          jq -e '.schema_version == 1 and (.rules[0] |
+            .coverage == "measured" and (has("values") | not)
+            and .candidate.delta == {tp: -1, fp: -1, tn: 1, fn: 1}
+            and .candidate.lost_detections == ["evt-004"]
+            and .candidate.removed_false_positives == ["evt-007"])' "$out/fp.json"
+      - name: Check public SigmaHQ rules
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sigmahq }}
+        shell: bash
+        run: bash scripts/check-sigmahq.sh
       - name: Check dependency policy
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:

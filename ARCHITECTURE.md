@@ -185,7 +185,9 @@ Regras de honestidade: métricas `null` nunca viram `0`; regra com `errors > 0` 
 
 ### 4.3 Baseline e regressão
 
-**Baseline JSON** (gerada por `ruleforge baseline create`): para cada regra: `rule_ref`, `rule_hash` (BLAKE3 dos bytes originais do arquivo), `dataset_hash` (BLAKE3 dos bytes do dataset, que inclui as expectativas), outcome por `event_id`, matriz e métricas congeladas, `created_at` (RFC 3339 via `Clock`), `tool_version`, `engine_version` ("rsigma 0.28.0"). **Comparação** (`baseline check` / `test --baseline`): valida que `rule_hash`/`dataset_hash` batem (mudança de dataset exige re-baseline — evita comparar coisas distintas); para cada evento classifica o delta:
+**Baseline JSON** (gerada por `ruleforge baseline create`): registra `created_at` (RFC 3339 via `Clock`), `tool_version`, `engine_version` e `dataset_hash` (BLAKE3 dos bytes do dataset, incluindo expectativas). Para cada regra, guarda `rule_ref`, `rule_hash` (BLAKE3 dos bytes originais do arquivo), outcome por `event_id`, matriz e métricas.
+
+**Comparação** (`baseline check` / `test --baseline`): exige `dataset_hash` idêntico e pelo menos uma `rule_ref` em comum. O `rule_hash` pode mudar; ele registra qual versão foi usada na baseline. A comparação percorre apenas as regras em comum e classifica os deltas por evento:
 
 | Delta baseline → atual | Expectativa atual | Classificação |
 |---|---|---|
@@ -196,7 +198,7 @@ Regras de honestidade: métricas `null` nunca viram `0`; regra com `errors > 0` 
 | — → evaluation_error | qualquer | `evaluation_degraded` |
 | evaluation_error → — | qualquer | `evaluation_recovered` |
 
-Sem gate declara "a regra nova é melhor": o relatório apresenta o trade-off (deltas por evento + deltas de métrica) e os gates configuráveis decidem o exit code.
+O relatório apresenta os deltas por evento e por métrica; os gates configuráveis decidem o código de saída. O adapter atual reserva os tipos de erro por evento, pois o RSigma pinado não os emite.
 
 **Gates (padrões do projeto, configuráveis em `ruleforge.json`; não são universais):**
 
@@ -213,8 +215,8 @@ Sem gate declara "a regra nova é melhor": o relatório apresenta o trade-off (d
 
 ### 4.4 Relatórios (contratos versionados)
 
-- **JSON** (`reports/report.json`): `schema_version` (começa em 1), metadados do run (tool/engine, hashes blake3 de cada insumo, config efetiva, `clock`), por regra: matriz, métricas (com `null`+`reason`), erros, excluídos, deltas de regressão e vereditos de gates; apêndice de diagnósticos de insumos (`dataset_errors`, `rules_excluded`). Estável byte a byte para relógio fixo.
-- **Markdown** (`reports/report.md`): visão humana — tabela por regra, matriz, deltas, evidências, erros. Seção de limitação de interpretação fixa.
+- **JSON** (`reports/report.json`): `schema_version`, versões da ferramenta e do motor, horário, hash BLAKE3 e contagem do dataset; por regra: matriz, métricas (sem `value` e com `reason` quando indisponíveis), motivos de exclusão, deltas de regressão e resultados dos gates quando há comparação. Os diagnósticos de entrada aparecem em `dataset_errors` e `rule_diagnostics`. Estável byte a byte para insumos e relógio fixos.
+- **Markdown** (`reports/report.md`): matriz e métricas por regra, deltas por evento, resultados dos gates e diagnósticos de entrada. Inclui uma seção fixa sobre os limites da interpretação.
 - **Terminal**: resumo colorido (tabela compacta por regra + veredito).
 
 ### 4.5 CLI (superfície do MVP)

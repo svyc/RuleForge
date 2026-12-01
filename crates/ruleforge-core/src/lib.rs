@@ -5,6 +5,7 @@ pub mod clock;
 pub mod config;
 pub mod dataset;
 pub mod diagnostic;
+pub mod fp_analysis;
 pub mod hash;
 pub mod metrics;
 pub mod model;

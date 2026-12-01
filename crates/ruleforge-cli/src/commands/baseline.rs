@@ -14,7 +14,7 @@ use ruleforge_report::{format_rfc3339, to_terminal};
 use ruleforge_sigma::ENGINE_VERSION;
 
 use super::{
-    BaselineMismatch, GatesFailed, InvalidInputs,
+    GatesFailed, InvalidInputs,
     pipeline::{build_report, compare, evaluate},
     test::load_baseline,
 };
@@ -121,10 +121,7 @@ pub fn run_baseline_check(args: BaselineCheckArgs, config: &Config) -> Result<()
         return Err(InvalidInputs.into());
     }
     let baseline = load_baseline(&args.baseline)?;
-    let comparison = compare(&evaluation, &baseline, config);
-    if !comparison.verified {
-        return Err(BaselineMismatch.into());
-    }
+    let comparison = compare(&evaluation, &baseline, config)?;
 
     let report = build_report(&evaluation, Some(&comparison));
     println!("{}", to_terminal(&report));

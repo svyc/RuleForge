@@ -116,6 +116,13 @@ Anti-mistura de conceitos (testes negativos):
 5. **Anti-regressão silenciosa** (o teste que dá nome ao produto): mudança que melhora FP mas perde TP conhecido — o relatório precisa listar as duas direções (assert de presença de ambos os blocos).
 6. Determinismo: duas execuções com `Clock` fixo ⇒ `report.json` idêntico byte a byte (hash comparado).
 
+### Análise de falsos positivos
+
+- Domínio: deduplicar campos e valores no mesmo evento, usar expectativas por regra, manter FPs sem evidência e listar uma perda de detecção mesmo com delta líquido de TP zero.
+- CLI release: analisar a v1 e re-executar a v2 do cenário canônico. Conferir `ΔTP = −1`, `ΔFP = −1`, `evt-004` perdido, `evt-007` removido e valores omitidos no JSON padrão. O gate de `test --baseline` continua retornando `1`.
+- Entrada inválida ou conjunto não avaliável: retornar `2` sem relatório de impacto. Zero expectativas conhecidas deve produzir `coverage: "no_expectations"`.
+- Compatibilidade externa: `bash scripts/check-sigmahq.sh` compara, por evento e por matriz, três regras SigmaHQ em uma revisão fixa. O teste usa oito eventos sintéticos com expectativas independentes; não é uma estimativa de eficácia em produção.
+
 ## 7. Testes de limites e entradas inválidas (série "abuso")
 
 - Arquivo de regra de 2 MiB (limite 1 MiB) → rejeição pré-leitura.
