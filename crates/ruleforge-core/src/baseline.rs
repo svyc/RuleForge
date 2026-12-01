@@ -156,7 +156,7 @@ mod tests {
         let baseline = Baseline {
             schema_version: BASELINE_SCHEMA_VERSION,
             created_at: "2026-11-30T10:00:00Z".to_owned(),
-            tool_version: "1.1.0".to_owned(),
+            tool_version: "1.1.1".to_owned(),
             engine_version: "rsigma 0.28.0".to_owned(),
             dataset: BaselineDataset {
                 path: "d.jsonl".to_owned(),
