@@ -21,6 +21,22 @@ pub fn to_markdown(report: &Report) -> String {
     );
     let _ = writeln!(output);
 
+    for (heading, diagnostics) in [
+        ("Erros do dataset", &report.dataset_errors),
+        ("Diagnósticos das regras", &report.rule_diagnostics),
+    ] {
+        if diagnostics.is_empty() {
+            continue;
+        }
+        let _ = writeln!(output, "## {heading}\n");
+        for diagnostic in diagnostics {
+            for line in diagnostic.lines() {
+                let _ = writeln!(output, "    {line}");
+            }
+        }
+        let _ = writeln!(output);
+    }
+
     for rule in &report.rules {
         let _ = writeln!(output, "## {} ({})", rule.title, rule.rule_ref);
         let _ = writeln!(output);
@@ -46,22 +62,37 @@ pub fn to_markdown(report: &Report) -> String {
         }
         let _ = writeln!(output);
 
-        if let Some(regression) = &rule.regression
-            && !regression.deltas.is_empty()
-        {
-            let _ = writeln!(output, "### Deltas vs baseline");
-            let _ = writeln!(output);
-            let _ = writeln!(output, "| evento | antes | depois | classificação |");
-            let _ = writeln!(output, "|---|---|---|---|");
-            for delta in &regression.deltas {
-                let _ = writeln!(
-                    output,
-                    "| {} | {} | {} | {} |",
-                    delta.event_id,
-                    delta.before,
-                    delta.after,
-                    delta.kind.as_str()
-                );
+        if let Some(regression) = &rule.regression {
+            if !regression.deltas.is_empty() {
+                let _ = writeln!(output, "### Deltas vs baseline\n");
+                let _ = writeln!(output, "| evento | antes | depois | classificação |");
+                let _ = writeln!(output, "|---|---|---|---|");
+                for delta in &regression.deltas {
+                    let _ = writeln!(
+                        output,
+                        "| {} | {} | {} | {} |",
+                        delta.event_id,
+                        delta.before,
+                        delta.after,
+                        delta.kind.as_str()
+                    );
+                }
+                let _ = writeln!(output);
+            }
+
+            let _ = writeln!(output, "### Gates de regressão\n");
+            let _ = writeln!(output, "| Gate | Resultado |");
+            let _ = writeln!(output, "|---|---|");
+            for (name, verdict) in [
+                ("fail_on_new_fn", regression.fail_on_new_fn),
+                (
+                    "fail_on_evaluation_error",
+                    regression.fail_on_evaluation_error,
+                ),
+                ("warn_on_new_fp", regression.warn_on_new_fp),
+                ("max_recall_drop_pct", regression.max_recall_drop_pct),
+            ] {
+                let _ = writeln!(output, "| {name} | {} |", verdict.as_str());
             }
             let _ = writeln!(output);
         }
