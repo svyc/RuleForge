@@ -50,7 +50,7 @@ desktop.ini
 /rules/whoami_v2.yml
 
 # Artefatos gerados
-/reports/
+reports/
 /coverage/
 /tarpaulin-report.html
 

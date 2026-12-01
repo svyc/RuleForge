@@ -31,6 +31,8 @@ pub enum DiagnosticCode {
     Io,
     /// O caminho não é um arquivo regular ou não é um dataset na descoberta.
     InvalidPath,
+    /// A referência de uma expectativa não corresponde a nenhuma regra carregada.
+    UnknownRuleReference,
 }
 
 impl DiagnosticCode {
@@ -46,6 +48,7 @@ impl DiagnosticCode {
             Self::EmptyDataset => "RF-DS-007",
             Self::NestingLimit => "RF-DS-008",
             Self::EventNotObject => "RF-DS-009",
+            Self::UnknownRuleReference => "RF-DS-010",
             Self::DatasetTooLarge => "RF-DS-012",
             Self::TooManyEvents => "RF-DS-013",
             Self::Io => "RF-DS-014",

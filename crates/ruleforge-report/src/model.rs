@@ -2,7 +2,10 @@
 
 use std::{collections::BTreeMap, time::SystemTime};
 
-use ruleforge_core::metrics::{ConfusionMatrix, MetricValue, accuracy, f1, fpr, precision, recall};
+use ruleforge_core::{
+    metrics::{ConfusionMatrix, MetricValue, accuracy, f1, fpr, precision, recall},
+    regression::RegressionOutcome,
+};
 use serde::Serialize;
 
 /// Versão do schema do relatório.
@@ -47,10 +50,24 @@ pub struct Report {
     pub dataset: DatasetInfo,
     /// Uma entrada por regra avaliada.
     pub rules: Vec<RuleReport>,
+    /// Resumo da baseline, quando `--baseline` foi usado.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<BaselineSummary>,
     /// Diagnósticos de dataset (linhas inválidas etc.).
     pub dataset_errors: Vec<String>,
     /// Diagnósticos de regra (duplicadas, placeholders, avisos etc.).
     pub rule_diagnostics: Vec<String>,
+}
+
+/// Resumo da baseline usada na comparação.
+#[derive(Debug, Clone, Serialize)]
+pub struct BaselineSummary {
+    /// Instante de criação da baseline (RFC 3339).
+    pub created_at: String,
+    /// BLAKE3 do dataset da baseline.
+    pub dataset_hash: String,
+    /// Verdadeiro quando o dataset atual bate com o da baseline.
+    pub verified: bool,
 }
 
 /// Identidade e contagem do dataset.
@@ -83,6 +100,9 @@ pub struct RuleReport {
     pub metrics: MetricsReport,
     /// Eventos excluídos por motivo.
     pub excluded_by_reason: BTreeMap<String, u64>,
+    /// Regressão vs baseline, quando presente.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub regression: Option<RegressionOutcome>,
 }
 
 /// Matriz de confusão serializável.
