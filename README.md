@@ -74,8 +74,9 @@ mkdir -p reports/reference
 Saída esperada:
 
 ```text
-TP=5 FP=2 TN=2 FN=0
-precision=0.7142857142857143 recall=1.0 f1=0.8333333333333334
+Suspicious Whoami Execution (49e1f2c3-8a9b-4c1d-9e2f-0123456789ab)
+  TP=5 FP=2 TN=2 FN=0 errors=0 excluded=1
+  precision=0.7142857142857143 recall=1 f1=0.8333333333333334 fpr=0.5 accuracy=0.7777777777777778
 exit code: 0
 ```
 
