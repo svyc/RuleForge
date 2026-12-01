@@ -34,6 +34,10 @@ pub struct TestArgs {
 }
 
 /// Avalia, calcula a matriz/métricas e grava `report.json` + resumo.
+///
+/// O `created_at` usa o relógio de produção (`SystemClock`); a estabilidade
+/// byte a byte do JSON é garantida no nível do modelo (`ruleforge-report`,
+/// golden com `Clock` fixo), não no timestamp real do CLI.
 pub fn run_test(args: TestArgs) -> Result<()> {
     let load = load_rules(&args.rules, &RuleLimits::default())?;
     let engine = RsigmaEngine::build(&load)?;
