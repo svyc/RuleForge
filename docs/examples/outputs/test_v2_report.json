@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "tool_version": "1.1.1",
+  "tool_version": "1.1.2",
   "engine_version": "rsigma 0.28.0",
   "created_at": "2026-12-01T04:27:00.045491945Z",
   "dataset": {
