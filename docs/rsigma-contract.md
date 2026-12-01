@@ -23,6 +23,7 @@ O RuleForge usa o RSigma como biblioteca, pinado em `rsigma-parser = "=0.28.0"` 
 - Diagnósticos estáveis: `RF-RU-001` (`id` duplicado), `RF-RU-002` (erro de parse/validação), `RF-RU-003` (placeholder `%…%`), `RF-RU-005` (arquivo acima do limite), `RF-RU-011` (aviso do parser) e `correlation_not_evaluated`/`filter_not_evaluated`. Regras sem `id` ganham o slug do arquivo como `rule_ref` e o motor devolve essa referência em `rule_id`.
 - `RsigmaEngine::build` compila as regras e `evaluate` normaliza para `EvaluationOutcome { rule_ref, event_id, outcome }`, com `Outcome::{Match { evidence }, NoMatch, EvaluationError}`. O `EvaluationError` fica reservado para as fases seguintes.
 - `rule_hash` é o BLAKE3 dos bytes originais do arquivo da regra; `ENGINE_VERSION` é `"rsigma 0.28.0"`.
+- A suíte de semântica (`crates/ruleforge-sigma/tests/semantics.rs`) comprova os modificadores núcleo e exóticos contra a especificação; nenhuma divergência do motor foi encontrada.
 
 ## Limitações
 
