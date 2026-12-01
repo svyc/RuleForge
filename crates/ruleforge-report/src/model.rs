@@ -72,7 +72,8 @@ pub struct RuleReport {
     /// Nível de severidade, quando presente.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub level: Option<String>,
-    /// Verdadeiro quando a regra teve erros de avaliação.
+    /// Verdadeiro quando a regra teve erros de avaliação (sempre `false` no
+    /// MVP; reservado para quando o motor emitir erro por evento).
     pub degraded: bool,
     /// Matriz de confusão.
     pub matrix: MatrixReport,

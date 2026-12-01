@@ -18,7 +18,8 @@ pub struct ConfusionMatrix {
     pub tn: u64,
     /// Falsos negativos.
     pub fn_: u64,
-    /// Pares com erro de avaliação.
+    /// Pares com erro de avaliação (0 no MVP: o motor 0.28.0 não emite erro
+    /// por evento; placeholders/correlações são excluídos no parse).
     pub errors: u64,
     /// Eventos excluídos, por motivo.
     pub excluded: BTreeMap<ExclusionReason, u64>,
