@@ -5,3 +5,5 @@ pub mod dataset;
 pub mod diagnostic;
 pub mod hash;
 pub mod model;
+pub mod outcome;
+pub mod rule;

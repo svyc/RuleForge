@@ -150,16 +150,16 @@ Como os dados atravessam cada camada:
 
 ### 4.1 Tipos centrais
 
-O contrato implementado na Fase 1 está em [docs/dataset-v1.md](docs/dataset-v1.md) e nos módulos `model`, `dataset`, `diagnostic`, `hash` e `clock` de `ruleforge-core`. Os tipos de regra e de avaliação abaixo são planejados para fases posteriores.
+Os contratos implementados estão em [docs/dataset-v1.md](docs/dataset-v1.md) (dataset, Fase 1) e [docs/rsigma-contract.md](docs/rsigma-contract.md) (adapter, Fase 2). Os tipos de domínio ficam em `ruleforge-core` (`model`, `dataset`, `diagnostic`, `hash`, `clock`, `rule`, `outcome`); `ruleforge-sigma` converte a saída do motor para eles.
 
 ```rust
 // ruleforge-core (esqueleto conceitual — ver guia de stack para o modelo completo)
-pub struct SigmaRuleRef { pub rule_id: RuleRef, pub title: String, pub source_path: PathBuf, pub rule_hash: Blake3Hex }
+pub struct SigmaRuleRef { pub rule_ref: RuleRef, pub title: String, pub source_path: PathBuf, pub rule_hash: Blake3Hex }
 pub struct DatasetEvent { schema_version: u64, pub event_id: EventId, pub event: serde_json::Map<String, serde_json::Value>, pub labels: Labels, expectations: Vec<Expectation> }
 pub struct Labels { pub classification: Classification /* benign|malicious|unknown */, pub technique: Option<String>, pub scenario: Option<String>, pub origin: Option<String> }
 pub struct Expectation { pub rule_ref: RuleRef, pub applicable: bool, pub expected: Expected /* match|no_match|unknown */ }
-pub enum Outcome { Match { evidence: Vec<FieldHit> }, NoMatch, EvaluationError { code: EvalErrCode, message: String } }
-pub struct EvaluationOutcome { pub rule_ref: RuleRef, pub event_id: String, pub outcome: Outcome }
+pub enum Outcome { Match { evidence: Vec<FieldHit> }, NoMatch, EvaluationError { code: EvalErrorCode, message: String } }
+pub struct EvaluationOutcome { pub rule_ref: RuleRef, pub event_id: EventId, pub outcome: Outcome }
 ```
 
 `RuleRef` — referência estável à regra: `id` (UUID Sigma) se existir; senão slug do caminho do arquivo (ex.: `whoami_exec`). O `rule_ref` é a chave das expectativas, das matrizes e das baselines.
