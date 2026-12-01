@@ -6,7 +6,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rsigma_parser::{SigmaRule, parse_sigma_yaml};
+use rsigma_parser::{
+    SigmaRule, SigmaValue,
+    ast::{Detection, Modifier},
+    parse_sigma_yaml,
+};
 
 use crate::{
     discover::discover_rules,
@@ -100,15 +104,6 @@ pub fn load_rules_from_paths(
         };
         let rule_hash = Blake3Hex::from_bytes(content.as_bytes());
 
-        if has_placeholder(&content) {
-            diagnostics.push(diagnostic(
-                RuleDiagnosticCode::Placeholder,
-                path,
-                "rule uses an unresolved placeholder",
-            ));
-            continue;
-        }
-
         let collection = match parse_sigma_yaml(&content) {
             Ok(collection) => collection,
             Err(error) => {
@@ -161,6 +156,14 @@ pub fn load_rules_from_paths(
         }
 
         for mut rule in collection.rules {
+            if ast_has_placeholder(&rule.detection) {
+                diagnostics.push(diagnostic(
+                    RuleDiagnosticCode::Placeholder,
+                    path,
+                    "rule uses an unresolved placeholder",
+                ));
+                continue;
+            }
             if rule.title.trim().is_empty() {
                 diagnostics.push(diagnostic(
                     RuleDiagnosticCode::MissingTitle,
@@ -282,31 +285,45 @@ fn slug_from_path(path: &Path) -> String {
     slug
 }
 
-/// Detecta placeholders Sigma `%nome%` por varredura textual do arquivo.
-///
-/// Heurística textual (antes do parse): um `%…%` em título, descrição ou
-/// comentário também dispara `RF-RU-003`. É uma limitação documentada do MVP,
-/// não uma análise por AST.
-fn has_placeholder(content: &str) -> bool {
-    let bytes = content.as_bytes();
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            let mut end = index + 1;
-            while end < bytes.len() && is_placeholder_char(bytes[end]) {
-                end += 1;
-            }
-            if end > index + 1 && end < bytes.len() && bytes[end] == b'%' {
+fn ast_has_placeholder(detection: &rsigma_parser::ast::Detections) -> bool {
+    detection.named.values().any(detection_has_placeholder)
+}
+
+fn detection_has_placeholder(detection: &Detection) -> bool {
+    match detection {
+        Detection::AllOf(items) => items.iter().any(|item| {
+            item.field.modifiers.contains(&Modifier::Expand)
+                && item.values.iter().any(|value| match value {
+                    SigmaValue::String(value) => sigma_string_has_placeholder(&value.original),
+                    _ => false,
+                })
+        }),
+        Detection::AnyOf(items) => items.iter().any(detection_has_placeholder),
+        Detection::Keywords(_) => false,
+        Detection::ArrayMatch { body, .. } => detection_has_placeholder(body),
+        Detection::And(items) => items.iter().any(detection_has_placeholder),
+        Detection::Conditional { named, .. } => named.values().any(detection_has_placeholder),
+    }
+}
+
+fn sigma_string_has_placeholder(value: &str) -> bool {
+    for (start, character) in value.char_indices() {
+        if character != '%' {
+            continue;
+        }
+        let rest = &value[start + character.len_utf8()..];
+        if let Some(end) = rest.find('%') {
+            let name = &rest[..end];
+            if !name.is_empty()
+                && name.chars().all(|character| {
+                    character.is_ascii_alphanumeric() || matches!(character, '_' | '.' | '-')
+                })
+            {
                 return true;
             }
         }
-        index += 1;
     }
     false
-}
-
-fn is_placeholder_char(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-')
 }
 
 fn diagnostic(code: RuleDiagnosticCode, path: &Path, message: impl Into<String>) -> RuleDiagnostic {
@@ -320,14 +337,14 @@ fn diagnostic(code: RuleDiagnosticCode, path: &Path, message: impl Into<String>)
 
 #[cfg(test)]
 mod tests {
-    use super::has_placeholder;
+    use super::sigma_string_has_placeholder;
 
     #[test]
-    fn placeholder_scan_matches_sigma_placeholders_only() {
-        assert!(has_placeholder("CommandLine: '%dns_server%'"));
-        assert!(has_placeholder("%some.value-1%"));
-        assert!(!has_placeholder("percent % literal"));
-        assert!(!has_placeholder("100% sure"));
-        assert!(!has_placeholder("%%"));
+    fn placeholder_detection_handles_valid_sigma_names_only() {
+        assert!(sigma_string_has_placeholder("%dns_server%"));
+        assert!(sigma_string_has_placeholder("%some.value-1%"));
+        assert!(!sigma_string_has_placeholder("percent % literal"));
+        assert!(!sigma_string_has_placeholder("100% sure"));
+        assert!(!sigma_string_has_placeholder("%%"));
     }
 }

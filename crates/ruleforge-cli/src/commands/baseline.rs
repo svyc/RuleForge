@@ -99,6 +99,11 @@ pub fn run_baseline_create(args: BaselineCreateArgs, config: &Config) -> Result<
         rules,
     };
 
+    if let Some(parent) = args.output.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
     fs::write(&args.output, serde_json::to_string_pretty(&baseline)?)?;
     for rule in &baseline.rules {
         println!(

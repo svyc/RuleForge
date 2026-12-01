@@ -124,12 +124,14 @@ pub fn run_fp_analyze(args: FpArgs, config: &Config) -> Result<()> {
             DatasetLine::Event { event, .. } if !invalid && evaluation_error.is_none() => {
                 evaluation_error =
                     analyze_event(&reference, candidate.as_ref(), &mut states, &event).err();
+                evaluation_error.is_none()
             }
             DatasetLine::Rejected(diagnostic) => {
                 print_dataset_diagnostic(&diagnostic);
                 invalid = true;
+                false
             }
-            DatasetLine::Event { .. } => {}
+            DatasetLine::Event { .. } => false,
         },
     )
     .map_err(|error| {

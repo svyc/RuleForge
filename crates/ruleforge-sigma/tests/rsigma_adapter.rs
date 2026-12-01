@@ -148,12 +148,31 @@ fn duplicate_ids_are_reported_with_both_paths() {
 }
 
 #[test]
-fn placeholder_rules_are_excluded_with_a_diagnostic() {
+fn environment_variable_percent_syntax_is_not_a_sigma_placeholder() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("environment.yml");
+    fs::write(
+        &path,
+        "title: Windows variables\nid: 11111111-1111-4111-8111-111111111111\nlogsource:\n  category: process_creation\n  product: windows\ndetection:\n  s:\n    Image: '%SystemRoot%\\System32\\whoami.exe'\n  condition: s\n",
+    )
+    .unwrap();
+    let load = load_rules(&path, &RuleLimits::default()).unwrap();
+    assert_eq!(load.rules().count(), 1);
+    assert!(
+        !load
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.code == RuleDiagnosticCode::Placeholder)
+    );
+}
+
+#[test]
+fn sigma_expand_placeholder_is_excluded_with_a_diagnostic() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("placeholder.yml");
     fs::write(
         &path,
-        "title: P\nid: 11111111-1111-4111-8111-111111111111\nlogsource:\n  category: test\ndetection:\n  s:\n    DestinationHostname: '%dns_server%'\n  condition: s\n",
+        "title: P\nid: 11111111-1111-4111-8111-111111111111\nlogsource:\n  category: test\ndetection:\n  s:\n    DestinationHostname|expand: '%dns_server%'\n  condition: s\n",
     )
     .unwrap();
     let load = load_rules(&path, &RuleLimits::default()).unwrap();
