@@ -15,7 +15,9 @@ publish = false
 repository = "https://github.com/svyc/RuleForge"
 
 [workspace.dependencies]
+anyhow = "1"
 blake3 = "1.8"
+clap = { version = "4.6", features = ["derive"] }
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 rsigma-eval = { version = "=0.28.0", default-features = false }
 rsigma-parser = { version = "=0.28.0", default-features = false }

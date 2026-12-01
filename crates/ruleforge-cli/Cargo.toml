@@ -11,6 +11,8 @@ name = "ruleforge"
 path = "src/main.rs"
 
 [dependencies]
+anyhow.workspace = true
+clap.workspace = true
 ruleforge-core.workspace = true
 ruleforge-report.workspace = true
 ruleforge-sigma.workspace = true
