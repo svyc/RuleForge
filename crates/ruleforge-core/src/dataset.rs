@@ -328,7 +328,7 @@ fn read_dataset(
     }
 
     Ok(DatasetSummary {
-        dataset_hash: DatasetHash(hasher.finalize()),
+        dataset_hash: DatasetHash::from_hash(hasher.finalize()),
         lines_read,
         dataset_errors,
     })
