@@ -68,6 +68,14 @@ impl RuleDiagnosticCode {
             Self::FilterNotEvaluated => "filter_not_evaluated",
         }
     }
+
+    /// Verdadeiro para avisos informativos que não são erros.
+    pub fn is_notice(self) -> bool {
+        matches!(
+            self,
+            Self::CorrelationNotEvaluated | Self::FilterNotEvaluated
+        )
+    }
 }
 
 /// Falha recuperável associada a um arquivo de regra.

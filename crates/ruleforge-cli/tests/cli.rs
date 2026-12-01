@@ -40,11 +40,19 @@ fn eval_prints_canonical_matches() {
 
     assert_eq!(code, 0, "stderr: {stderr}");
     assert!(stdout.contains(RULE_ID), "stdout: {stdout}");
-    for id in ["evt-001", "evt-002", "evt-003", "evt-004", "evt-005", "evt-007", "evt-008"] {
-        assert!(stdout.contains(&format!("{id} match")), "missing {id} match: {stdout}");
+    for id in [
+        "evt-001", "evt-002", "evt-003", "evt-004", "evt-005", "evt-007", "evt-008",
+    ] {
+        assert!(
+            stdout.contains(&format!("{id} match")),
+            "missing {id} match: {stdout}"
+        );
     }
     for id in ["evt-006", "evt-009", "evt-010"] {
-        assert!(stdout.contains(&format!("{id} no_match")), "missing {id} no_match: {stdout}");
+        assert!(
+            stdout.contains(&format!("{id} no_match")),
+            "missing {id} no_match: {stdout}"
+        );
     }
 }
 
@@ -127,8 +135,14 @@ fn a_rules_directory_is_evaluated_recursively() {
         dataset.to_str().unwrap(),
     ]);
     assert_eq!(code, 0);
-    assert!(stdout.contains("(11111111-1111-4111-8111-111111111111)"), "stdout: {stdout}");
-    assert!(stdout.contains("(22222222-2222-4222-8222-222222222222)"), "stdout: {stdout}");
+    assert!(
+        stdout.contains("(11111111-1111-4111-8111-111111111111)"),
+        "stdout: {stdout}"
+    );
+    assert!(
+        stdout.contains("(22222222-2222-4222-8222-222222222222)"),
+        "stdout: {stdout}"
+    );
 }
 
 #[test]
