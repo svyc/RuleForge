@@ -6,61 +6,52 @@ Por exemplo, uma mudança pode remover um falso positivo e, ao mesmo tempo, perd
 
 ## Compilar
 
-Com [Rustup](https://rustup.rs/) instalado, execute na raiz do repositório:
+Com [Rustup](https://rustup.rs/) instalado, execute na raiz do clone:
 
 ```sh
 cargo build --release --locked -p ruleforge-cli
-./target/release/ruleforge --version
 ```
 
-O projeto fixa o Rust **1.97.1** em [`rust-toolchain.toml`](rust-toolchain.toml). Os exemplos usam um shell compatível com POSIX; no Windows, o binário compilado é `target\release\ruleforge.exe`.
+O projeto usa o Rust **1.97.1**, fixado em [`rust-toolchain.toml`](rust-toolchain.toml). Os exemplos abaixo partem da raiz do clone e usam um shell compatível com POSIX. No PowerShell, use `.\target\release\ruleforge.exe` e coloque cada comando em uma linha, sem os `\` de continuação.
 
-## Testar uma mudança de regra
+## Primeiro teste
 
-O repositório inclui duas versões da mesma regra Sigma e [dez eventos sintéticos](docs/examples/datasets/process_creation_demo.jsonl). Rode os comandos abaixo na raiz do repositório:
+Avalie a regra de referência contra os [dez eventos sintéticos](docs/examples/datasets/process_creation_demo.jsonl) que vêm no repositório:
 
 ```sh
-rf=./target/release/ruleforge
-v1=docs/examples/rules/whoami_v1.yml
-v2=docs/examples/rules/whoami_v2.yml
-dataset=docs/examples/datasets/process_creation_demo.jsonl
-out=reports/demo
-mkdir -p "$out"
-
-# 1. Valide a regra candidata e o dataset.
-"$rf" validate --rules "$v2"
-"$rf" dataset check --dataset "$dataset"
-
-# 2. Registre o resultado da regra de referência.
-"$rf" baseline create --rules "$v1" --dataset "$dataset" -o "$out/baseline.json"
-
-# 3. Compare a regra candidata e gere os relatórios.
-"$rf" test --rules "$v2" --dataset "$dataset" \
-  --baseline "$out/baseline.json" --report-dir "$out"
+./target/release/ruleforge test \
+  --rules docs/examples/rules/whoami_v1.yml \
+  --dataset docs/examples/datasets/process_creation_demo.jsonl
 ```
 
-**O último comando termina com código `1` de propósito.** A versão nova deixou de alertar em `evt-007`, onde o alerta era indevido (`noise_removed`), mas também deixou de alertar em `evt-004`, onde era esperado (`detection_lost`). O gate padrão `fail_on_new_fn` reprova essa perda de detecção.
+O resultado esperado é `TP=5 FP=2 TN=2 FN=0`, com um evento excluído e código de saída `0`. Leia `reports/report.md` ou use `reports/report.json` em um script.
 
-| Resultado | Regra original | Regra candidata |
-|---|---:|---:|
-| Verdadeiros positivos (TP) | 5 | 4 |
-| Falsos positivos (FP) | 2 | 1 |
-| Verdadeiros negativos (TN) | 2 | 3 |
-| Falsos negativos (FN) | 0 | 1 |
-| Recall: proporção de alertas esperados que ocorreram | 100% | 80% |
+## Detectar uma regressão
 
-Abra `reports/demo/report.md` para ler a matriz, os eventos que mudaram e os resultados dos gates. Para automação, use `reports/demo/report.json`. Veja também o [cenário comentado](docs/examples/EXECUTION_EXAMPLE.md) e o [relatório de exemplo](docs/examples/outputs/test_v2_report.md).
-
-### Investigar falsos positivos
-
-Use os mesmos caminhos do exemplo anterior para comparar a referência e uma candidata preparada pelo time:
+Compare a versão candidata com a [baseline de referência](docs/examples/outputs/baseline_v1.json) já incluída no repositório:
 
 ```sh
-"$rf" fp analyze --rules "$v1" --dataset "$dataset" --candidate "$v2" \
-  --format json > "$out/fp-analysis.json"
+./target/release/ruleforge test \
+  --rules docs/examples/rules/whoami_v2.yml \
+  --dataset docs/examples/datasets/process_creation_demo.jsonl \
+  --baseline docs/examples/outputs/baseline_v1.json \
+  --report-dir reports/regressao
 ```
 
-O relatório mostra a frequência dos campos em falsos e verdadeiros positivos, as duas matrizes e os IDs afetados. Sem `--format json`, a saída é Markdown. Em CI, mantenha os valores brutos fora do relatório; `--include-values` os inclui explicitamente para análise local. Consulte o [guia de análise e integração](docs/fp-analysis.md) para ver o contrato JSON e como reproduzir o teste com regras oficiais da SigmaHQ.
+A candidata remove o falso positivo `evt-007`, mas perde a detecção esperada em `evt-004`. **O código de saída `1` é esperado**: o gate padrão `fail_on_new_fn` reprova a mudança. Os relatórios ficam em `reports/regressao/`. O [cenário completo](docs/examples/EXECUTION_EXAMPLE.md) mostra como gerar uma nova baseline e interpretar as métricas.
+
+## Investigar falsos positivos
+
+Compare as duas versões diretamente para ver os campos associados aos alertas indevidos e medir o efeito da candidata:
+
+```sh
+./target/release/ruleforge fp analyze \
+  --rules docs/examples/rules/whoami_v1.yml \
+  --candidate docs/examples/rules/whoami_v2.yml \
+  --dataset docs/examples/datasets/process_creation_demo.jsonl
+```
+
+O comando imprime Markdown no terminal e retorna `0` quando produz a análise, mesmo que a candidata perca detecções. Use `--format json` para automação e `test --baseline` para bloquear regressões. O [guia de integração](docs/fp-analysis.md) mostra como combinar os comandos em CI e repetir o teste com regras públicas da SigmaHQ.
 
 ## Usar suas regras e eventos
 
@@ -74,7 +65,7 @@ O relatório mostra a frequência dos campos em falsos e verdadeiros positivos, 
 - Em `expectations`, `rule_ref` é o `id` da regra Sigma ou, para regras sem `id`, o slug derivado do nome do arquivo. `match` indica que se espera um alerta; `no_match`, que se espera silêncio.
 - Sem expectativa para a regra, com `applicable: false` ou com `expected: "unknown"`, o par regra–evento fica fora da matriz. `labels.classification` descreve o evento e não substitui a expectativa por regra. Quando uma métrica não pode ser calculada, o JSON informa o motivo em `reason` sem atribuir um valor numérico.
 
-Para comparar versões, preserve o `rule_ref` e passe cada versão separadamente em `--rules`. Use o mesmo dataset para capturar e comparar a baseline: a CLI verifica o hash BLAKE3 dos bytes do arquivo, inclusive das expectativas. Se o dataset mudar, crie outra baseline **com a regra de referência** antes de comparar a candidata. A comparação exige ao menos uma regra em comum e calcula regressão apenas para as regras presentes nos dois conjuntos.
+Para comparar versões, preserve o `rule_ref` e carregue cada versão separadamente. Use o mesmo dataset para capturar e comparar a baseline: a CLI verifica o hash BLAKE3 do arquivo, inclusive das expectativas. Se o dataset mudar, crie outra baseline **com a regra de referência** antes de comparar a candidata. A regressão só compara regras presentes nos dois conjuntos; `fp analyze --candidate` exige o mesmo conjunto de referências nas duas versões.
 
 ## Referência da CLI
 
