@@ -1,6 +1,6 @@
 # ADR-027 — Binários publicados e teste de fogo SigmaHQ
 
-**Status:** proposta.
+**Status:** aceita para implementação da release.
 
 ## Decisão solicitada
 

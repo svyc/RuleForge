@@ -54,6 +54,13 @@ jobs:
           set -euo pipefail
           "target/${{ matrix.target }}/release/ruleforge" --version
 
+      - name: Verify Windows binary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "target/${{ matrix.target }}/release/ruleforge.exe" --version
+
       - name: Package Linux archive
         if: runner.os == 'Linux'
         shell: bash
