@@ -92,4 +92,8 @@ fn invalid_rule_compilation_is_reported_before_event_evaluation() {
 fn default_engine_is_send_sync_and_static() {
     fn assert_traits<T: Send + Sync + 'static>() {}
     assert_traits::<Engine>();
+    // O adapter e seus tipos de domínio também devem preservar a garantia.
+    assert_traits::<ruleforge_sigma::RsigmaEngine>();
+    assert_traits::<ruleforge_core::rule::SigmaRuleRef>();
+    assert_traits::<ruleforge_core::outcome::EvaluationOutcome>();
 }
