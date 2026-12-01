@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar vulnerabilidade
+    url: https://github.com/svyc/RuleForge/security/advisories/new
+    about: Use o canal privado de Security Advisory para vulnerabilidades.
+  - name: Documentação
+    url: https://github.com/svyc/RuleForge#readme
+    about: Leia os comandos e contratos antes de abrir uma issue.

@@ -315,4 +315,8 @@ O projeto usa Edition 2024, MSRV 1.97.1 e `Cargo.lock` versionado.
 
 ## Licença
 
-A licença do projeto está pendente de decisão. Consulte [`LICENSE`](LICENSE).
+Distribuído sob a licença **MIT**. Consulte [`LICENSE`](LICENSE). Isso permite usar, modificar, distribuir e integrar o software comercialmente, mantendo o aviso de copyright e a licença.
+
+## Contribuir e segurança
+
+Contribuições seguem [`CONTRIBUTING.md`](CONTRIBUTING.md) e o [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Vulnerabilidades devem ser reportadas pelo canal privado de Security Advisories descrito em [`SECURITY.md`](SECURITY.md), não por issue pública.
