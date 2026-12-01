@@ -24,7 +24,7 @@ fn build_report() -> Report {
     let metrics = MetricsReport::from_matrix(&matrix);
     Report {
         schema_version: REPORT_SCHEMA_VERSION,
-        tool_version: "1.0.0".to_owned(),
+        tool_version: "1.1.0".to_owned(),
         engine_version: "rsigma 0.28.0".to_owned(),
         created_at: CreatedAt::from_system_time(UNIX_EPOCH + Duration::from_secs(1_796_032_800)),
         dataset: DatasetInfo {

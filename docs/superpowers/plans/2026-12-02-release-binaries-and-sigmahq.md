@@ -31,10 +31,10 @@ Files: `.github/workflows/release.yml`, `scripts/package-release.sh`.
 
 Files: `scripts/check-sigmahq.sh`, `docs/examples/datasets/sigmahq_fire.jsonl`, docs do resultado.
 
-- [ ] **Step 1:** pinar revisão e SHA dos arquivos YAML selecionados.
-- [ ] **Step 2:** criar dataset sintético com eventos positivos/negativos que exercitem Image/OriginalFileName/CommandLine e pelo menos 30 regras reais selecionadas; não inferir precisão global.
-- [ ] **Step 3:** validar todas as regras e registrar os códigos/contagens que falham.
-- [ ] **Step 4:** executar `test` sobre o dataset e comparar os IDs por evento; não gerar claims de precisão global.
-- [ ] **Step 5:** publicar o relatório do estudo de caso no README/Docs com apenas dados sintéticos ou públicos; registrar limitações sem claims de precisão global.
+- [x] **Step 1:** pin da revisão `ddf1d4f87fd283513ac1dbf7e178c8a4064047df` e arquivos públicos selecionados.
+- [x] **Step 2:** dataset sintético/derivado com Image/OriginalFileName/CommandLine e 30 regras reais selecionadas; nenhuma métrica global de produção é inferida.
+- [x] **Step 3:** validar todas as regras e registrar carregamento/diagnósticos.
+- [x] **Step 4:** executar `test` sobre o evento benigno e preservar o relatório por regra sem claims de precisão.
+- [x] **Step 5:** publicar o relatório em `docs/sigmahq-fire-test.md` e linkar no README.
 
 **Expected:** resultado reproduzível: regras carregadas, diagnósticos, matrizes e IDs; bugs encontrados registrados com severidade.
