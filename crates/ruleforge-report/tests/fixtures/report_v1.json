@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "tool_version": "0.1.0",
+  "engine_version": "rsigma 0.28.0",
+  "created_at": {
+    "secs": 1796032800,
+    "nanos": 0
+  },
+  "dataset": {
+    "path": "docs/examples/datasets/process_creation_demo.jsonl",
+    "dataset_hash": "e54842820357afb9d3e0eb43064ea36596b4df14b9fc2f51d30cdebb93e5505a",
+    "event_count": 10
+  },
+  "rules": [
+    {
+      "rule_ref": "49e1f2c3-8a9b-4c1d-9e2f-0123456789ab",
+      "title": "Suspicious Whoami Execution",
+      "level": "medium",
+      "degraded": false,
+      "matrix": {
+        "tp": 5,
+        "fp": 2,
+        "tn": 2,
+        "fn": 0,
+        "errors": 0,
+        "excluded": 1
+      },
+      "metrics": {
+        "precision": {
+          "value": 0.7142857142857143
+        },
+        "recall": {
+          "value": 1.0
+        },
+        "f1": {
+          "value": 0.8333333333333334
+        },
+        "fpr": {
+          "value": 0.5
+        },
+        "accuracy": {
+          "value": 0.7777777777777778
+        }
+      },
+      "excluded_by_reason": {
+        "not_applicable": 1
+      }
+    }
+  ],
+  "dataset_errors": [],
+  "rule_diagnostics": []
+}
