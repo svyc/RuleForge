@@ -1,6 +1,6 @@
 # RuleForge
 
-RuleForge é uma CLI de QA e teste de regressão para regras Sigma. A **Fase 1** implementa o domínio e a leitura de datasets JSONL v1 na biblioteca `ruleforge-core`. Os comandos da CLI descritos no escopo ainda são planejados.
+RuleForge é uma CLI de QA e teste de regressão para regras Sigma. A **Fase 2** integra o motor RSigma em `ruleforge-sigma`: parsing, validação e avaliação de regras de detecção, com resultado normalizado por par `(rule_ref, event_id)`. Os comandos da CLI descritos no escopo ainda são planejados.
 
 ## Mapa dos documentos
 
@@ -12,6 +12,7 @@ RuleForge é uma CLI de QA e teste de regressão para regras Sigma. A **Fase 1**
 | 4 | [TESTING_STRATEGY.md](TESTING_STRATEGY.md) | Casos de teste, verificação aritmética manual, propriedades, determinismo e limites |
 | 5 | [docs/examples/](docs/examples/EXECUTION_EXAMPLE.md) | Cenário didático do MVP: regra v1/v2, dataset sintético, baseline, matriz, regressão e gates |
 | 6 | [Contrato de datasets v1](docs/dataset-v1.md) | Envelope, semântica das expectativas, limites e diagnósticos |
+| 7 | [Contrato do adapter RSigma](docs/rsigma-contract.md) | API real da versão pinada, adapter, normalização e limitações |
 
 ## Desenvolvimento
 
