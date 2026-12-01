@@ -185,7 +185,7 @@ Regras de honestidade: métricas `null` nunca viram `0`; regra com `errors > 0` 
 
 ### 4.3 Baseline e regressão
 
-**Baseline JSON** (gerada por `ruleforge baseline create`): para cada regra: `rule_ref`, `rule_hash` (blake3 do YAML normalizado), `dataset_hash` (blake3 do dataset + `expectations_hash`), outcome por `event_id`, matriz e métricas congeladas, `created_at` (Clock), `tool_version`, `engine_version` ("rsigma 0.28.0"). **Comparação** (`baseline check` / `test --baseline`): valida que `rule_hash`/`dataset_hash` batem (mudança de dataset exige re-baseline — evita comparar coisas distintas); para cada evento classifica o delta:
+**Baseline JSON** (gerada por `ruleforge baseline create`): para cada regra: `rule_ref`, `rule_hash` (BLAKE3 dos bytes originais do arquivo), `dataset_hash` (BLAKE3 dos bytes do dataset, que inclui as expectativas), outcome por `event_id`, matriz e métricas congeladas, `created_at` (RFC 3339 via `Clock`), `tool_version`, `engine_version` ("rsigma 0.28.0"). **Comparação** (`baseline check` / `test --baseline`): valida que `rule_hash`/`dataset_hash` batem (mudança de dataset exige re-baseline — evita comparar coisas distintas); para cada evento classifica o delta:
 
 | Delta baseline → atual | Expectativa atual | Classificação |
 |---|---|---|

@@ -14,7 +14,7 @@ use ruleforge_report::{format_rfc3339, to_terminal};
 use ruleforge_sigma::ENGINE_VERSION;
 
 use super::{
-    BaselineMismatch, GatesFailed,
+    BaselineMismatch, GatesFailed, InvalidInputs,
     pipeline::{build_report, compare, evaluate},
     test::load_baseline,
 };
@@ -59,6 +59,9 @@ pub struct BaselineCheckArgs {
 /// Cria uma baseline a partir da avaliação atual.
 pub fn run_baseline_create(args: BaselineCreateArgs, config: &Config) -> Result<()> {
     let evaluation = evaluate(&args.rules, &args.dataset, config)?;
+    if evaluation.has_errors {
+        return Err(InvalidInputs.into());
+    }
 
     let mut rules = Vec::new();
     for rule in evaluation.engine.rules() {
@@ -114,6 +117,9 @@ pub fn run_baseline_create(args: BaselineCreateArgs, config: &Config) -> Result<
 /// Compara contra uma baseline e imprime o resumo (exit 1 se gate reprovar).
 pub fn run_baseline_check(args: BaselineCheckArgs, config: &Config) -> Result<()> {
     let evaluation = evaluate(&args.rules, &args.dataset, config)?;
+    if evaluation.has_errors {
+        return Err(InvalidInputs.into());
+    }
     let baseline = load_baseline(&args.baseline)?;
     let comparison = compare(&evaluation, &baseline, config);
     if !comparison.verified {
