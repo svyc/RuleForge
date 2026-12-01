@@ -838,6 +838,7 @@ dependencies = [
  "ruleforge-core",
  "ruleforge-report",
  "ruleforge-sigma",
+ "serde_json",
  "tempfile",
 ]
 
@@ -859,6 +860,9 @@ name = "ruleforge-report"
 version = "0.1.0"
 dependencies = [
  "ruleforge-core",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
