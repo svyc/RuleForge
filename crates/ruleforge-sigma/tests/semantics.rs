@@ -4,7 +4,13 @@
 //! Grupo A (núcleo): igualdade exata, contains, startswith/endswith, wildcards,
 //! lista-OR, `|all`, `|exists`, keywords, combinadores de condition e null.
 //! Grupo B (exóticos): re, base64, base64offset, windash, cidr, cased, fieldref,
-//! comparadores numéricos — cada caso documenta o comportamento observado.
+//! comparadores numéricos.
+//!
+//! Inventário de divergências: **nenhuma**. Todos os casos conformam à
+//! especificação Sigma v2.1.0 no motor `rsigma-eval 0.28.0` (valores verificados
+//! contra o `modifier_conformance.rs` do próprio RSigma). Caso uma divergência
+//! apareça, o caso vira `#[ignore = "divergência registrada — ver <nome>"]` e
+//! entra neste inventário, nunca é dobrado silenciosamente no `esperado`.
 
 use rsigma_eval::{Engine, event::JsonEvent};
 use rsigma_parser::parse_sigma_yaml;

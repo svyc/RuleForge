@@ -42,7 +42,7 @@ pub fn run_eval(args: EvalArgs) -> Result<()> {
     let mut has_errors = false;
     for diagnostic in load.diagnostics() {
         eprintln!("{diagnostic}");
-        if !diagnostic.code.is_notice() {
+        if diagnostic.code.is_error() {
             has_errors = true;
         }
     }
@@ -51,14 +51,22 @@ pub fn run_eval(args: EvalArgs) -> Result<()> {
         has_errors = true;
     }
 
-    for (index, rule) in engine.rules().iter().enumerate() {
-        if index > 0 {
+    // Avalia cada evento uma única vez; o resultado agrupa as regras em ordem.
+    let per_event = dataset
+        .events
+        .iter()
+        .map(|event| engine.evaluate(event))
+        .collect::<Vec<_>>();
+
+    for (rule_index, rule) in engine.rules().iter().enumerate() {
+        if rule_index > 0 {
             println!();
         }
         println!("{} ({})", rule.title, rule.rule_ref.as_str());
-        for event in &dataset.events {
-            let label = engine
-                .evaluate(event)
+        for (event, outcomes) in dataset.events.iter().zip(&per_event) {
+            // `evaluate` devolve um outcome por regra e `rule_ref` é único,
+            // então a busca sempre encontra; o fallback é apenas defensivo.
+            let label = outcomes
                 .iter()
                 .find(|outcome| outcome.rule_ref == rule.rule_ref)
                 .map(|outcome| match &outcome.outcome {

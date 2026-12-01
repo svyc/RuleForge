@@ -69,11 +69,18 @@ impl RuleDiagnosticCode {
         }
     }
 
-    /// Verdadeiro para avisos informativos que não são erros.
-    pub fn is_notice(self) -> bool {
+    /// Verdadeiro para erros que invalidam o insumo (reprovam o `eval`).
+    ///
+    /// Avisos do parser e construções não avaliadas (`*_not_evaluated`) não são
+    /// erros: a regra foi mantida/avaliada, então não reprovam a execução.
+    pub fn is_error(self) -> bool {
         matches!(
             self,
-            Self::CorrelationNotEvaluated | Self::FilterNotEvaluated
+            Self::DuplicateId
+                | Self::Engine
+                | Self::Placeholder
+                | Self::RuleTooLarge
+                | Self::MissingTitle
         )
     }
 }
