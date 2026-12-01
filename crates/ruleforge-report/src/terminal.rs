@@ -24,8 +24,41 @@ pub fn to_terminal(report: &Report) -> String {
             metric_text(&rule.metrics.fpr),
             metric_text(&rule.metrics.accuracy),
         );
-        if rule.degraded {
-            let _ = writeln!(output, "  (degraded: evaluation errors present)");
+        if let Some(regression) = &rule.regression {
+            let _ = writeln!(output, "  regression vs baseline:");
+            for delta in &regression.deltas {
+                let _ = writeln!(
+                    output,
+                    "    {:<18} {} (expected {})",
+                    delta.kind.as_str(),
+                    delta.event_id,
+                    delta.expected
+                );
+            }
+            if !regression.metric_deltas.is_empty() {
+                let _ = write!(output, "    metrics_delta    ");
+                for delta in &regression.metric_deltas {
+                    let _ = write!(
+                        output,
+                        "{} {:+.4}  ",
+                        delta.name,
+                        delta.after - delta.before
+                    );
+                }
+                let _ = writeln!(output);
+            }
+            let _ = writeln!(output, "  gates:");
+            for (name, verdict) in [
+                ("fail_on_new_fn", regression.fail_on_new_fn),
+                (
+                    "fail_on_evaluation_error",
+                    regression.fail_on_evaluation_error,
+                ),
+                ("warn_on_new_fp", regression.warn_on_new_fp),
+                ("max_recall_drop_pct", regression.max_recall_drop_pct),
+            ] {
+                let _ = writeln!(output, "    {:<24} {:<5}", name, verdict.as_str());
+            }
         }
     }
     output

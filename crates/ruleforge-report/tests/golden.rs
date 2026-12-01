@@ -9,7 +9,7 @@ use std::{
 use ruleforge_core::{metrics::ConfusionMatrix, model::ExclusionReason};
 use ruleforge_report::{
     CreatedAt, DatasetInfo, MatrixReport, MetricsReport, REPORT_SCHEMA_VERSION, Report, RuleReport,
-    to_json, to_terminal,
+    to_json, to_markdown, to_terminal,
 };
 
 fn build_report() -> Report {
@@ -48,7 +48,9 @@ fn build_report() -> Report {
             },
             metrics,
             excluded_by_reason: BTreeMap::from([("not_applicable".to_owned(), 1)]),
+            regression: None,
         }],
+        baseline: None,
         dataset_errors: vec![],
         rule_diagnostics: vec![],
     }
@@ -75,6 +77,20 @@ fn terminal_summary_lists_each_rule() {
     assert!(text.contains("TP=5 FP=2 TN=2 FN=0"), "text: {text}");
     assert!(
         text.contains("precision=0.7142857142857143"),
+        "text: {text}"
+    );
+}
+
+#[test]
+fn markdown_contains_limitation_text() {
+    let text = to_markdown(&build_report());
+    assert!(
+        text.contains("## Limitação de interpretação"),
+        "text: {text}"
+    );
+    assert!(text.contains("não constituem garantia"), "text: {text}");
+    assert!(
+        text.contains("49e1f2c3-8a9b-4c1d-9e2f-0123456789ab"),
         "text: {text}"
     );
 }

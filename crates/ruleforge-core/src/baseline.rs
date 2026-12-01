@@ -102,6 +102,19 @@ pub struct BaselineMetrics {
     pub accuracy: BaselineMetric,
 }
 
+impl BaselineMetrics {
+    /// Deriva as cinco métricas a partir da matriz.
+    pub fn from_matrix(matrix: &ConfusionMatrix) -> Self {
+        Self {
+            precision: crate::metrics::precision(matrix).into(),
+            recall: crate::metrics::recall(matrix).into(),
+            f1: crate::metrics::f1(matrix).into(),
+            fpr: crate::metrics::fpr(matrix).into(),
+            accuracy: crate::metrics::accuracy(matrix).into(),
+        }
+    }
+}
+
 /// Uma métrica congelada.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BaselineMetric {

@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use serde::Serialize;
+
 use crate::{
     baseline::BaselineRule,
     config::Gates,
@@ -11,7 +13,8 @@ use crate::{
 };
 
 /// Classificação de um delta entre baseline e execução atual.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DeltaKind {
     /// `match → no_match` com expectativa `match` (novo FN).
     DetectionLost,
@@ -42,7 +45,7 @@ impl DeltaKind {
 }
 
 /// Um delta por evento.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Delta {
     /// Identificador do evento.
     pub event_id: String,
@@ -57,7 +60,8 @@ pub struct Delta {
 }
 
 /// Veredito de um gate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum GateVerdict {
     /// Passou.
     Pass,
@@ -68,7 +72,7 @@ pub enum GateVerdict {
 }
 
 impl GateVerdict {
-    /// Nome estável do veredito.
+    /// Nome estável do veredito para o terminal.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Pass => "ok",
@@ -79,7 +83,7 @@ impl GateVerdict {
 }
 
 /// Delta de uma métrica entre baseline e atual.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct MetricDelta {
     /// Nome da métrica.
     pub name: &'static str,
@@ -90,7 +94,7 @@ pub struct MetricDelta {
 }
 
 /// Resultado da comparação de regressão para uma regra.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RegressionOutcome {
     /// Deltas por evento, em ordem de dataset.
     pub deltas: Vec<Delta>,
