@@ -6,7 +6,8 @@ use anyhow::Result;
 use clap::Args;
 use ruleforge_core::{
     clock::{Clock, SystemClock},
-    dataset::{DatasetLimits, load_dataset},
+    config::Config,
+    dataset::load_dataset,
     metrics::compute_confusion_matrix,
     model::RuleRef,
     outcome::Outcome,
@@ -15,9 +16,10 @@ use ruleforge_report::{
     CreatedAt, DatasetInfo, MatrixReport, MetricsReport, REPORT_SCHEMA_VERSION, Report, RuleReport,
     to_json, to_terminal,
 };
-use ruleforge_sigma::{ENGINE_VERSION, RsigmaEngine, RuleLimits, load_rules};
+use ruleforge_sigma::{ENGINE_VERSION, RsigmaEngine, load_rules};
 
 use super::InvalidInputs;
+use crate::config::{dataset_limits, rule_limits};
 
 /// Argumentos de `ruleforge test`.
 #[derive(Debug, Args)]
@@ -38,10 +40,10 @@ pub struct TestArgs {
 /// O `created_at` usa o relógio de produção (`SystemClock`); a estabilidade
 /// byte a byte do JSON é garantida no nível do modelo (`ruleforge-report`,
 /// golden com `Clock` fixo), não no timestamp real do CLI.
-pub fn run_test(args: TestArgs) -> Result<()> {
-    let load = load_rules(&args.rules, &RuleLimits::default())?;
+pub fn run_test(args: TestArgs, config: &Config) -> Result<()> {
+    let load = load_rules(&args.rules, &rule_limits(&config.limits))?;
     let engine = RsigmaEngine::build(&load)?;
-    let dataset = load_dataset(&args.dataset, &DatasetLimits::default())?;
+    let dataset = load_dataset(&args.dataset, &dataset_limits(&config.limits))?;
 
     let mut has_errors = false;
     for diagnostic in load.diagnostics() {
