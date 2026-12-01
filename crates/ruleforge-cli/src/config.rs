@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use ruleforge_core::{
     config::{Config, Limits},
     dataset::DatasetLimits,
@@ -11,13 +11,14 @@ use ruleforge_sigma::RuleLimits;
 
 /// Carrega a configuração; campos ausentes usam os defaults.
 ///
-/// Sem `.context()` para preservar o tipo concreto no downcast de exit code.
 pub fn load_config(path: Option<&Path>) -> Result<Config> {
     let Some(path) = path else {
         return Ok(Config::default());
     };
-    let contents = fs::read_to_string(path)?;
-    let config = serde_json::from_str(&contents)?;
+    let contents = fs::read_to_string(path)
+        .with_context(|| format!("could not read configuration {}", path.display()))?;
+    let config = serde_json::from_str(&contents)
+        .with_context(|| format!("invalid configuration {}", path.display()))?;
     Ok(config)
 }
 

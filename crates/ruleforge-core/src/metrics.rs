@@ -35,6 +35,17 @@ impl ConfusionMatrix {
     pub fn total(&self) -> u64 {
         self.tp + self.fp + self.tn + self.fn_ + self.errors + self.excluded_total()
     }
+
+    pub(crate) fn observe(&mut self, expectation: PairExpectation, outcome: Option<&Outcome>) {
+        match classify(expectation, outcome) {
+            Cell::Tp => self.tp += 1,
+            Cell::Fp => self.fp += 1,
+            Cell::Tn => self.tn += 1,
+            Cell::Fn => self.fn_ += 1,
+            Cell::Error => self.errors += 1,
+            Cell::Excluded(reason) => *self.excluded.entry(reason).or_insert(0) += 1,
+        }
+    }
 }
 
 /// Célula de classificação de um par (expectativa, outcome).
@@ -75,18 +86,7 @@ pub fn compute_confusion_matrix(
 ) -> ConfusionMatrix {
     let mut matrix = ConfusionMatrix::default();
     for event in events {
-        let expectation = event.expectation_for(rule);
-        let outcome = outcomes.get(&event.event_id);
-        match classify(expectation, outcome) {
-            Cell::Tp => matrix.tp += 1,
-            Cell::Fp => matrix.fp += 1,
-            Cell::Tn => matrix.tn += 1,
-            Cell::Fn => matrix.fn_ += 1,
-            Cell::Error => matrix.errors += 1,
-            Cell::Excluded(reason) => {
-                *matrix.excluded.entry(reason).or_insert(0) += 1;
-            }
-        }
+        matrix.observe(event.expectation_for(rule), outcomes.get(&event.event_id));
     }
     matrix
 }

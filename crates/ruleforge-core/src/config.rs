@@ -1,6 +1,6 @@
 //! Configuração de limites e gates (ADR-014/015).
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 
 /// Gates de regressão. Defaults são opinião do projeto (ADR-015).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -12,8 +12,22 @@ pub struct Gates {
     pub fail_on_evaluation_error: bool,
     /// Avisa quando surge um novo falso positivo.
     pub warn_on_new_fp: bool,
-    /// Reprova quando a queda de recall (em %) excede o limite.
+    /// Reprova quando a queda de recall excede o limite em pontos percentuais.
+    #[serde(deserialize_with = "deserialize_recall_threshold")]
     pub max_recall_drop_pct: Option<f64>,
+}
+
+fn deserialize_recall_threshold<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let threshold = Option::<f64>::deserialize(deserializer)?;
+    if threshold.is_some_and(|value| !(0.0..=100.0).contains(&value)) {
+        return Err(de::Error::custom(
+            "max_recall_drop_pct must be between 0 and 100 percentage points",
+        ));
+    }
+    Ok(threshold)
 }
 
 impl Default for Gates {

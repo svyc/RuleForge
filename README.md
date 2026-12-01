@@ -1,95 +1,230 @@
 # RuleForge
 
-> **Detect regressões de detecção antes do deploy.** O RuleForge valida regras Sigma, avalia-as contra datasets rotulados e mede o impacto de uma mudança com **evidência reproduzível por evento** — não com "achismo".
+**Validação e regressão de regras Sigma com evidência por evento.**
 
-Uma regra ajustada para reduzir falsos positivos pode, silenciosamente, deixar de detectar comportamentos maliciosos conhecidos. O RuleForge torna esse trade-off explícito: matriz de confusão por regra, comparação A/B entre versões com **delta por evento** e gates de regressão configuráveis.
+RuleForge é uma CLI Rust local para equipes de detecção que precisam avaliar uma regra contra dados rotulados, preservar uma baseline e impedir que alterações reintroduzam falsos negativos ou ruído não verificado.
 
-## Destaques
+A ferramenta combina:
 
-- **Ground truth por par `(rule_id, event_id)`** — cada evento carrega `applicable` + `expected` por regra, com a classificação global (`benign`/`malicious`/`unknown`) semanticamente independente.
-- **Matriz de confusão honesta** — TP/FP/TN/FN por regra, com denominadores explícitos, métricas *null-aware* (`null` + `reason` quando o denominador é zero) e identidade de contagem `TP+FP+TN+FN+errors+excluded = total`.
-- **Regressão por evento** — compara duas versões da mesma regra e classifica cada delta (`detection_lost`, `noise_removed`, `detection_recovered`, `noise_added`), em vez de resumir a uma contagem.
-- **Gates configuráveis** — `fail_on_new_fn`, `fail_on_evaluation_error`, `warn_on_new_fp`, `max_recall_drop_pct`, com exit code `1` e motivo visível no relatório.
-- **Reprodutibilidade** — relatório JSON estável byte a byte (relógio injetável), hashes blake3 dos insumos e da versão do motor em cada artefato.
+- matriz de confusão por regra;
+- expectativas por `(rule_ref, event_id)`;
+- comparação entre versões com deltas por evento;
+- baselines com hashes BLAKE3 dos insumos;
+- gates configuráveis para CI/CD;
+- análises de falso positivo sem editar as regras;
+- relatórios em terminal, Markdown e JSON.
 
-## Como funciona
+O motor de parsing e avaliação é o **RSigma 0.28.0**. RuleForge não substitui esse motor: ele fornece os contratos de dados, a matriz de confusão, a comparação A/B e os artefatos destinados à automação.
 
-O RuleForge **não** é um parser nem um motor de detecção. O motor é o [RSigma](https://github.com/timescale/rsigma) (`rsigma-parser`/`rsigma-eval` `=0.28.0`, MIT), consumido como biblioteca e isolado atrás de um adapter. O RuleForge é a **camada de QA** em volta dele.
+## Por que usar
 
+Uma alteração de uma regra pode melhorar a precisão e ainda assim perder uma detecção conhecida. A contagem de recall pode ficar abaixo do limiar ou não revelar qual evento mudou.
+
+```text
+v1: TP=5 FP=2 TN=2 FN=0 recall=1.0
+v2: TP=4 FP=1 TN=3 FN=1 recall=0.8
+
+changed:
+  evt-004: detection_lost
+  evt-007: noise_removed
+
+gate fail_on_new_fn: FAIL
+exit code: 1
 ```
-ruleforge-cli → ruleforge-sigma (adapter RSigma) → ruleforge-core (domínio/métricas/regressão)
-                                                      ↑
-                              ruleforge-report (JSON / Markdown / terminal)
-```
+
+Esse resultado permite uma decisão revisada por humano. A ferramenta não declara uma versão como universalmente melhor nem transforma o dataset em prova de eficácia em produção.
 
 ## Instalação
 
-Requer Rust **1.97.1** (o `rust-toolchain.toml` seleciona a toolchain):
+Requer Rust 1.97.1, selecionado pelo repositório.
 
 ```sh
-cargo build --release
+rustup show active-toolchain
+cargo build --release --locked -p ruleforge-cli
+./target/release/ruleforge --help
 ```
 
-O binário fica em `target/release/ruleforge`.
+O binário fica em `target/release/ruleforge`. No Windows PowerShell, use `target\release\ruleforge.exe`.
 
-## Uso rápido
+## Começar em três minutos
+
+Todos os arquivos abaixo vêm no repositório. Execute a partir da raiz do clone.
+
+### 1. Validar uma referência
 
 ```sh
-# 1. Valida as regras e o dataset.
-ruleforge validate --rules rules/
-ruleforge dataset check --dataset datasets/events.jsonl
+./target/release/ruleforge validate \
+  --rules docs/examples/rules/whoami_v1.yml
 
-# 2. Cria uma baseline da versão atual da regra.
-ruleforge baseline create \
-    --rules rules/whoami.yml \
-    --dataset datasets/events.jsonl \
-    -o baseline.json
-
-# 3. Testa a versão modificada contra a baseline.
-ruleforge test \
-    --rules rules/whoami.yml \
-    --dataset datasets/events.jsonl \
-    --baseline baseline.json
+./target/release/ruleforge dataset check \
+  --dataset docs/examples/datasets/process_creation_demo.jsonl
 ```
 
-Se a regra nova perdeu uma detecção conhecida, o `test` reprova com a evidência:
+### 2. Avaliar sem baseline
+
+```sh
+mkdir -p reports/reference
+
+./target/release/ruleforge test \
+  --rules docs/examples/rules/whoami_v1.yml \
+  --dataset docs/examples/datasets/process_creation_demo.jsonl \
+  --report-dir reports/reference
+```
+
+Saída esperada:
 
 ```text
-Suspicious Whoami Execution (49e1f2c3-8a9b-4c1d-9e2f-0123456789ab)
-  TP=4 FP=1 TN=3 FN=1 errors=0 excluded=1
-  precision=0.8 recall=0.8 f1=0.8 fpr=0.25 accuracy=0.7778
-
-  regression vs baseline:
-    detection_lost     evt-004 (expected match)
-    noise_removed      evt-007 (expected no_match)
-    metrics_delta      precision +0.0857  recall -0.2000
-
-  gates:
-    fail_on_new_fn           FAIL
-    fail_on_evaluation_error ok
-    warn_on_new_fp           ok
-    max_recall_drop_pct      ok
-
-error: quality gates failed    # exit code 1
+TP=5 FP=2 TN=2 FN=0
+precision=0.7142857142857143 recall=1.0 f1=0.8333333333333334
+exit code: 0
 ```
 
-O relatório **não** declara a regra nova "melhor": ele apresenta as duas direções do trade-off (perdeu `evt-004`, removeu o FP de `evt-007`), e o gate decide o exit code.
+### 3. Capturar uma baseline
+
+```sh
+mkdir -p reports/regression
+
+./target/release/ruleforge baseline create \
+  --rules docs/examples/rules/whoami_v1.yml \
+  --dataset docs/examples/datasets/process_creation_demo.jsonl \
+  -o reports/regression/baseline.json
+```
+
+### 4. Testar uma candidata
+
+Use uma regra diferente no mesmo dataset. O código `1` é o resultado esperado do exemplo.
+
+```sh
+./target/release/ruleforge test \
+  --rules docs/examples/rules/whoami_v2.yml \
+  --dataset docs/examples/datasets/process_creation_demo.jsonl \
+  --baseline reports/regression/baseline.json \
+  --report-dir reports/regression/candidate
+```
+
+Para este fixture:
+
+- `evt-004`: `detection_lost`;
+- `evt-007`: `noise_removed`;
+- recall: `1.0 → 0.8`;
+- gate `fail_on_new_fn`: falha;
+- código: `1`.
+
+A comparação pode usar a baseline já presente no repositório:
+
+```sh
+./target/release/ruleforge test \
+  --rules docs/examples/rules/whoami_v2.yml \
+  --dataset docs/examples/datasets/process_creation_demo.jsonl \
+  --baseline docs/examples/outputs/baseline_v1.json \
+  --report-dir reports/regression/checkin
+```
+
+## Análise de falsos positivos
+
+`fp analyze` mostra quais campos contribuem para matches esperados e indevidos e reexecuta uma candidata sobre o mesmo dataset.
+
+```sh
+./target/release/ruleforge fp analyze \
+  --rules docs/examples/rules/whoami_v1.yml \
+  --candidate docs/examples/rules/whoami_v2.yml \
+  --dataset docs/examples/datasets/process_creation_demo.jsonl \
+  --format json > reports/fp-analysis.json
+
+./target/release/ruleforge fp analyze \
+  --rules docs/examples/rules/whoami_v1.yml \
+  --dataset docs/examples/datasets/process_creation_demo.jsonl
+```
+
+O primeiro comando cria JSON para automação. O segundo imprime Markdown no terminal. `--include-values` inclui valores observados em matches e deve ser usado apenas em ambientes autorizados.
+
+O resultado padrão não é uma recomendação automática de excluir um campo. O analista revisa a evidência, prepara uma candidata ou usa o `rule tune` do RSigma por conta própria e valida tudo novamente com `test --baseline`.
+
+## Dataset
+
+Cada linha usa o esquema JSONL v1:
+
+```json
+{
+  "schema_version": 1,
+  "event_id": "evt-001",
+  "event": { "CommandLine": "whoami" },
+  "labels": { "classification": "unknown" },
+  "expectations": [
+    {
+      "rule_ref": "49e1f2c3-8a9b-4c1d-9e2f-0123456789ab",
+      "applicable": true,
+      "expected": "match"
+    }
+  ]
+}
+```
+
+`labels.classification` é contexto global. Ela não substitui `expectations`; os pares são classificados separadamente por `rule_ref`.
+
+- `expected: match`: uma detecção é esperada;
+- `expected: no_match`: silêncio é esperado;
+- `expected: unknown`: o par não entra na matriz;
+- `applicable: false`: o par não entra na matriz;
+- sem entrada: o par fica excluído.
+
+Consulte [docs/dataset-v1.md](docs/dataset-v1.md) para limites, códigos `RF-DS-*` e regras de leitura determinística.
 
 ## Comandos
 
-| Comando | O que faz |
+| Comando | Função |
 |---|---|
-| `ruleforge validate --rules <dir\|file>` | Valida regras Sigma (duplicatas de `id`, placeholders, correlações). |
-| `ruleforge dataset check --dataset <file>` | Valida um dataset JSONL (schema, unicidade de `event_id`). |
-| `ruleforge test --rules <dir\|file> --dataset <file> [--baseline <file>] [--report-dir <dir>] [--config <file>]` | Avalia e reporta matriz + métricas; com `--baseline`, adiciona regressão. |
-| `ruleforge baseline create --rules <dir\|file> --dataset <file> -o <file>` | Congela outcomes + hashes em uma baseline. |
-| `ruleforge baseline check --rules <dir\|file> --dataset <file> --baseline <file>` | Compara contra uma baseline (regressão + gates). |
+| `validate --rules <entrada>` | valida regras Sigma e diagnostica duplicatas, placeholders e construções não avaliadas; |
+| `dataset check --dataset <arquivo>` | valida o envelope JSONL v1 e os IDs; |
+| `test --rules <entrada> --dataset <arquivo>` | avalia pares e gera matriz, métricas e relatórios; |
+| `test --baseline <arquivo>` | acrescenta regressão por evento e gates; |
+| `baseline create --rules <entrada> --dataset <arquivo> -o <arquivo>` | registra os outcomes e hashes dos insumos; |
+| `baseline check --rules <entrada> --dataset <arquivo> --baseline <arquivo>` | compara a execução atual com a baseline no terminal; |
+| `fp analyze --rules <entrada> --dataset <arquivo> [--candidate <entrada>]` | agrega evidências e reexecuta uma candidata sem alterar regras. |
 
-`ruleforge test` grava `report.json` e `report.md` em `--report-dir` e imprime o resumo no terminal. Exit codes: `0` sucesso · `1` gates reprovados · `2` insumos inválidos · `3` erro interno.
+Opções comuns:
+
+- `--config ruleforge.json` usa uma configuração explícita;
+- `--report-dir reports` define a saída de `test`;
+- `--format json|markdown` muda a saída de `fp analyze`;
+- `--include-values` revela valores observados em `fp analyze`.
+
+Use `./target/release/ruleforge <comando> --help` para a referência completa.
+
+## Códigos de saída
+
+| Código | Significado |
+|---:|---|
+| `0` | sucesso ou análise produzida sem gate reprovado; |
+| `1` | gate de qualidade reprovado em `test --baseline` ou `baseline check`; |
+| `2` | argumento ou entrada inválida, regra/dataset não utilizável ou baseline incompatível; |
+| `3` | erro interno ou falha de I/O, inclusive falha ao publicar stdout/relatórios. |
+
+A falha parcial recuperável é visível nos artefatos: `test` grava um relatório parcial e retorna `2`; `fp analyze` não publica JSON de comparação quando o conjunto não é integralmente avaliável.
 
 ## Configuração
 
-A configuração opcional `ruleforge.json` ajusta limites e gates (os defaults são a opinião do projeto — FN é mais caro que FP):
+Exemplo mínimo em `ruleforge.json`:
+
+```json
+{
+  "gates": {
+    "fail_on_new_fn": true,
+    "fail_on_evaluation_error": true,
+    "warn_on_new_fp": true,
+    "max_recall_drop_pct": 5
+  }
+}
+```
+
+Os gates padrão são uma política explícita do projeto:
+
+- `fail_on_new_fn: true`: reprova detecções esperadas que desapareceram;
+- `fail_on_evaluation_error: true`: reservado para futuros erros por evento;
+- `warn_on_new_fp: true`: informa novos falsos positivos sem reprovar sozinho;
+- `max_recall_drop_pct: null` ou um número: reprova uma queda de recall acima do limite, em pontos percentuais.
+
+Limites opcionais:
 
 ```json
 {
@@ -98,39 +233,86 @@ A configuração opcional `ruleforge.json` ajusta limites e gates (os defaults s
     "max_event_line_bytes": 1048576,
     "max_events_per_dataset": 1000000,
     "max_rules": 100000
-  },
-  "gates": {
-    "fail_on_new_fn": true,
-    "fail_on_evaluation_error": true,
-    "warn_on_new_fp": true,
-    "max_recall_drop_pct": null
   }
 }
 ```
 
-`max_recall_drop_pct` reprova quando a queda de recall (em pontos percentuais) excede o valor.
+Os campos omitidos usam os padrões internos.
 
-## Por que não usar só o RSigma?
+## Integração em CI/CD
 
-O RSigma já traz `rule lint`, `rule backtest` (expectativas de **contagem** por regra), `rule test`, `rule tune` e `rule scorecard`. O RuleForge é **complementar** e cobre o que a `v0.28.0` não oferece: ground truth por par `(rule_id, event_id)` em dataset externo, matriz de confusão com TN/FPR/F1 e métricas *null-aware*, comparação A/B com delta **por evento** e rastreabilidade por hashes.
+O modelo de integração recomendado é:
 
-## Documentação
+1. baixar ou resolver a versão das regras;
+2. validar o dataset e as expectativas;
+3. executar `test --baseline` no mesmo ambiente e com o mesmo dataset;
+4. publicar `report.json` e `report.md` como artefatos;
+5. tratar código `1` como merge bloqueado;
+6. tratar código `2` como falha de entrada;
+7. manter a aprovação humana para qualquer mudança de tuning.
 
-| Documento | Conteúdo |
-|---|---|
-| [SCOPE.md](SCOPE.md) | Escopo fechado do MVP e critérios de aceite |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Crates, contratos e fluxo de dados |
-| [docs/dataset-v1.md](docs/dataset-v1.md) | Contrato do dataset JSONL v1 |
-| [docs/rsigma-contract.md](docs/rsigma-contract.md) | Contrato real do adapter RSigma (0.28.0) |
-| [docs/examples/](docs/examples/EXECUTION_EXAMPLE.md) | Cenário canônico ponta a ponta |
+O projeto já inclui um smoke test em `.github/workflows/ci.yml`. Para repetir a validação externa com três regras públicas fixadas da SigmaHQ:
 
-## Limitações
+```sh
+bash scripts/check-sigmahq.sh ./target/release/ruleforge
+```
 
-- As métricas valem **apenas** para o dataset declarado, no motor `rsigma 0.28.0` — não constituem garantia de eficácia em produção (o texto de limitação é fixo em todo relatório).
-- Regras de **correlação** e **filtros** são parseadas mas não avaliadas no MVP (`correlation_not_evaluated`/`filter_not_evaluated`); placeholders são rejeitados (`RF-RU-003`).
-- Remover uma regra inteira não é detectado como regressão (a comparação cobre regras presentes nas duas versões).
-- Sem banco de dados, HTTP, Tokio ou paralelismo no MVP.
+Esse teste usa uma revisão fixa e hashes dos arquivos. Ele prova a semântica sobre dados sintéticos; não mede eficácia em produção.
+
+## Regras de terceiros
+
+A CLI lê arquivos Sigma locais compatíveis com o RSigma e não exige conversão antes da execução. Para usar uma coleção comunitária:
+
+```sh
+./target/release/ruleforge validate --rules ./sigma-rules
+
+./target/release/ruleforge fp analyze \
+  --rules ./sigma-rules \
+  --dataset ./events.jsonl \
+  --format json > reports/fp-analysis.json
+```
+
+Normalize os campos do seu SIEM para os nomes usados pela regra. O formato de eventos não é convertido automaticamente. Correlações, filtros Sigma separados e placeholders não são aplicados no MVP e produzem diagnósticos explícitos.
+
+## Arquitetura
+
+```text
+ruleforge-cli
+  orquestra entradas, artefatos e códigos de saída
+
+ruleforge-sigma
+  contém os tipos e chamadas ao RSigma 0.28.0
+
+ruleforge-core
+  valida dados, calcula matrizes, métricas e regressão
+
+ruleforge-report
+  renderiza terminal, Markdown e JSON
+```
+
+Detalhes:
+
+- [Arquitetura](ARCHITECTURE.md);
+- [Contrato JSONL](docs/dataset-v1.md);
+- [Contrato do adapter RSigma](docs/rsigma-contract.md);
+- [Análise de falsos positivos](docs/fp-analysis.md);
+- [Cenário didático](docs/examples/EXECUTION_EXAMPLE.md);
+- [Estratégia de testes](TESTING_STRATEGY.md);
+- [ADR-019](docs/decisions/019-false-positive-analysis.md).
+
+## Desenvolvimento
+
+```sh
+cargo fmt --all -- --check
+cargo check --locked --workspace --all-targets
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace
+cargo test --locked --workspace --all-targets
+cargo deny --locked --all-features check
+```
+
+O projeto usa Edition 2024, MSRV 1.97.1 e `Cargo.lock` versionado.
 
 ## Licença
 
-Licença pendente de decisão do mantenedor (ver `LICENSE`).
+A licença do projeto está pendente de decisão. Consulte [`LICENSE`](LICENSE).

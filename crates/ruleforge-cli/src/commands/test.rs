@@ -1,8 +1,11 @@
 //! Subcomando `ruleforge test`.
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Args;
 use ruleforge_core::{
     baseline::{BASELINE_SCHEMA_VERSION, Baseline},
@@ -11,7 +14,7 @@ use ruleforge_core::{
 use ruleforge_report::{to_json, to_markdown, to_terminal};
 
 use super::{
-    BaselineMismatch, GatesFailed, InvalidInputs,
+    GatesFailed, InvalidBaseline, InvalidInputs,
     pipeline::{build_report, compare, evaluate},
 };
 
@@ -36,16 +39,12 @@ pub struct TestArgs {
 pub fn run_test(args: TestArgs, config: &Config) -> Result<()> {
     let evaluation = evaluate(&args.rules, &args.dataset, config)?;
 
-    let comparison = match &args.baseline {
-        Some(path) => {
+    let comparison = match (&args.baseline, evaluation.has_errors) {
+        (Some(path), false) => {
             let baseline = load_baseline(path)?;
-            let comparison = compare(&evaluation, &baseline, config);
-            if !comparison.verified {
-                return Err(BaselineMismatch.into());
-            }
-            Some(comparison)
+            Some(compare(&evaluation, &baseline, config)?)
         }
-        None => None,
+        _ => None,
     };
 
     let report = build_report(&evaluation, comparison.as_ref());
@@ -71,15 +70,14 @@ pub fn run_test(args: TestArgs, config: &Config) -> Result<()> {
 }
 
 /// Carrega uma baseline a partir de um arquivo JSON.
-pub fn load_baseline(path: &PathBuf) -> Result<Baseline> {
-    let contents = fs::read_to_string(path)?;
-    let baseline: Baseline = serde_json::from_str(&contents)?;
+pub fn load_baseline(path: &Path) -> Result<Baseline> {
+    let contents = fs::read_to_string(path)
+        .with_context(|| format!("could not read baseline {}", path.display()))?;
+    let baseline: Baseline = serde_json::from_str(&contents)
+        .with_context(|| format!("invalid baseline {}", path.display()))?;
     if baseline.schema_version != BASELINE_SCHEMA_VERSION {
-        anyhow::bail!(
-            "unsupported baseline schema_version {} (supported: {})",
-            baseline.schema_version,
-            BASELINE_SCHEMA_VERSION
-        );
+        return Err(InvalidBaseline::UnsupportedSchema(baseline.schema_version))
+            .with_context(|| format!("invalid baseline {}", path.display()));
     }
     Ok(baseline)
 }
