@@ -74,7 +74,7 @@ fn exit_code(error: &anyhow::Error) -> u8 {
     } else if error.downcast_ref::<SigmaAdapterError>().is_some()
         || error.downcast_ref::<DatasetError>().is_some()
         || error.downcast_ref::<commands::InvalidInputs>().is_some()
-        || error.downcast_ref::<commands::BaselineMismatch>().is_some()
+        || error.downcast_ref::<commands::InvalidBaseline>().is_some()
         || error.downcast_ref::<std::io::Error>().is_some()
         || error.downcast_ref::<serde_json::Error>().is_some()
     {

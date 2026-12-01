@@ -26,6 +26,29 @@ fn examples() -> &'static Path {
 
 const RULE_ID: &str = "49e1f2c3-8a9b-4c1d-9e2f-0123456789ab";
 
+const DEMO_RULE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/examples/rules/whoami_v1.yml"
+);
+const DEMO_DATASET: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/examples/datasets/process_creation_demo.jsonl"
+);
+
+fn create_demo_baseline(path: &Path) {
+    let (_, stderr, code) = run(&[
+        "baseline",
+        "create",
+        "--rules",
+        DEMO_RULE,
+        "--dataset",
+        DEMO_DATASET,
+        "-o",
+        &path.to_string_lossy(),
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+}
+
 #[test]
 fn eval_prints_canonical_matches() {
     let rules = examples()
@@ -358,7 +381,133 @@ fn test_with_baseline_reports_regression_and_exits_one() {
     assert_eq!(deltas[1]["event_id"], "evt-007");
     assert_eq!(deltas[1]["kind"], "noise_removed");
     assert_eq!(report["rules"][0]["regression"]["fail_on_new_fn"], "fail");
-    assert!(dir.path().join("report.md").exists());
+    let markdown = fs::read_to_string(dir.path().join("report.md")).unwrap();
+    assert!(markdown.contains("| fail_on_new_fn | FAIL |"), "{markdown}");
+}
+
+#[test]
+fn baseline_comparison_rejects_unsupported_schema_as_invalid_input() {
+    let dir = tempdir().unwrap();
+    let baseline = dir.path().join("baseline.json");
+    create_demo_baseline(&baseline);
+    let mut snapshot: serde_json::Value =
+        serde_json::from_slice(&fs::read(&baseline).unwrap()).unwrap();
+    snapshot["schema_version"] = 99.into();
+    fs::write(&baseline, snapshot.to_string()).unwrap();
+
+    let (_, stderr, code) = run(&[
+        "baseline",
+        "check",
+        "--rules",
+        DEMO_RULE,
+        "--dataset",
+        DEMO_DATASET,
+        "--baseline",
+        baseline.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("schema_version 99"), "{stderr}");
+}
+
+#[test]
+fn the_documented_baseline_can_be_read_by_the_cli() {
+    let baseline = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/examples/outputs/baseline_v1.json"
+    );
+    let (_, stderr, code) = run(&[
+        "baseline",
+        "check",
+        "--rules",
+        DEMO_RULE,
+        "--dataset",
+        DEMO_DATASET,
+        "--baseline",
+        baseline,
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+}
+
+#[test]
+fn baseline_comparison_rejects_rules_without_a_common_reference() {
+    let dir = tempdir().unwrap();
+    let baseline = dir.path().join("baseline.json");
+    create_demo_baseline(&baseline);
+    let other = dir.path().join("other.yml");
+    let rule = fs::read_to_string(DEMO_RULE).unwrap();
+    fs::write(
+        &other,
+        rule.replace(RULE_ID, "11111111-1111-4111-8111-111111111111"),
+    )
+    .unwrap();
+
+    let (_, stderr, code) = run(&[
+        "baseline",
+        "check",
+        "--rules",
+        other.to_str().unwrap(),
+        "--dataset",
+        DEMO_DATASET,
+        "--baseline",
+        baseline.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("no rules in common"), "{stderr}");
+}
+
+#[test]
+fn test_with_baseline_writes_partial_report_for_recoverable_input_errors() {
+    let dir = tempdir().unwrap();
+    let baseline = dir.path().join("baseline.json");
+    create_demo_baseline(&baseline);
+    let dataset = dir.path().join("partial.jsonl");
+    let mut data = fs::read_to_string(DEMO_DATASET).unwrap();
+    data.push_str("not-json\n");
+    fs::write(&dataset, data).unwrap();
+
+    let (_, stderr, code) = run(&[
+        "test",
+        "--rules",
+        DEMO_RULE,
+        "--dataset",
+        dataset.to_str().unwrap(),
+        "--baseline",
+        baseline.to_str().unwrap(),
+        "--report-dir",
+        dir.path().to_str().unwrap(),
+    ]);
+    assert_eq!(code, 2, "{stderr}");
+    let report: serde_json::Value =
+        serde_json::from_slice(&fs::read(dir.path().join("report.json")).unwrap()).unwrap();
+    assert!(report.get("baseline").is_none());
+    assert_eq!(report["dataset"]["event_count"], 10);
+    assert_eq!(report["dataset_errors"].as_array().unwrap().len(), 1);
+    let markdown = fs::read_to_string(dir.path().join("report.md")).unwrap();
+    assert!(markdown.contains("RF-DS-001"), "{markdown}");
+    assert!(markdown.contains("partial.jsonl:11"), "{markdown}");
+}
+
+#[test]
+fn config_rejects_recall_thresholds_outside_percentage_range() {
+    let dir = tempdir().unwrap();
+    let config = dir.path().join("ruleforge.json");
+    for threshold in [-1, 101] {
+        fs::write(
+            &config,
+            format!(r#"{{"gates":{{"max_recall_drop_pct":{threshold}}}}}"#),
+        )
+        .unwrap();
+        let (_, stderr, code) = run(&[
+            "dataset",
+            "check",
+            "--dataset",
+            DEMO_DATASET,
+            "--config",
+            config.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 2, "threshold {threshold}: {stderr}");
+        assert!(stderr.contains("max_recall_drop_pct"), "{stderr}");
+    }
 }
 
 #[test]

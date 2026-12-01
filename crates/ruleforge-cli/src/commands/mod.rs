@@ -31,16 +31,30 @@ impl std::fmt::Display for GatesFailed {
 
 impl std::error::Error for GatesFailed {}
 
-/// Marcador de baseline desatualizada (dataset mudou).
+/// Erros de entrada que impedem uma comparação com a baseline.
 #[derive(Debug)]
-pub struct BaselineMismatch;
+pub enum InvalidBaseline {
+    UnsupportedSchema(u64),
+    DatasetChanged,
+    NoCommonRules,
+}
 
-impl std::fmt::Display for BaselineMismatch {
+impl std::fmt::Display for InvalidBaseline {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(
-            "dataset changed since the baseline; re-create it with `ruleforge baseline create`",
-        )
+        match self {
+            Self::UnsupportedSchema(version) => write!(
+                formatter,
+                "unsupported baseline schema_version {version} (supported: {})",
+                ruleforge_core::baseline::BASELINE_SCHEMA_VERSION
+            ),
+            Self::DatasetChanged => formatter.write_str(
+                "dataset changed since the baseline; re-create it with `ruleforge baseline create`",
+            ),
+            Self::NoCommonRules => formatter.write_str(
+                "baseline and current evaluation have no rules in common; check Sigma IDs and rule paths",
+            ),
+        }
     }
 }
 
-impl std::error::Error for BaselineMismatch {}
+impl std::error::Error for InvalidBaseline {}

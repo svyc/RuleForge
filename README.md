@@ -1,136 +1,128 @@
 # RuleForge
 
-> **Detect regressões de detecção antes do deploy.** O RuleForge valida regras Sigma, avalia-as contra datasets rotulados e mede o impacto de uma mudança com **evidência reproduzível por evento** — não com "achismo".
+O RuleForge é uma ferramenta de linha de comando para **testar regras Sigma antes de colocá-las em produção**. Ele executa as regras sobre eventos JSONL com expectativas declaradas, mede acertos e erros por regra e mostra quais eventos mudaram de resultado entre duas versões.
 
-Uma regra ajustada para reduzir falsos positivos pode, silenciosamente, deixar de detectar comportamentos maliciosos conhecidos. O RuleForge torna esse trade-off explícito: matriz de confusão por regra, comparação A/B entre versões com **delta por evento** e gates de regressão configuráveis.
+Por exemplo, uma mudança pode remover um falso positivo e, ao mesmo tempo, perder uma detecção conhecida. O RuleForge identifica os dois eventos e pode reprovar a mudança com um código de saída que seu pipeline de CI consegue interpretar.
 
-## Destaques
+## Compilar
 
-- **Ground truth por par `(rule_id, event_id)`** — cada evento carrega `applicable` + `expected` por regra, com a classificação global (`benign`/`malicious`/`unknown`) semanticamente independente.
-- **Matriz de confusão honesta** — TP/FP/TN/FN por regra, com denominadores explícitos, métricas *null-aware* (`null` + `reason` quando o denominador é zero) e identidade de contagem `TP+FP+TN+FN+errors+excluded = total`.
-- **Regressão por evento** — compara duas versões da mesma regra e classifica cada delta (`detection_lost`, `noise_removed`, `detection_recovered`, `noise_added`), em vez de resumir a uma contagem.
-- **Gates configuráveis** — `fail_on_new_fn`, `fail_on_evaluation_error`, `warn_on_new_fp`, `max_recall_drop_pct`, com exit code `1` e motivo visível no relatório.
-- **Reprodutibilidade** — relatório JSON estável byte a byte (relógio injetável), hashes blake3 dos insumos e da versão do motor em cada artefato.
-
-## Como funciona
-
-O RuleForge **não** é um parser nem um motor de detecção. O motor é o [RSigma](https://github.com/timescale/rsigma) (`rsigma-parser`/`rsigma-eval` `=0.28.0`, MIT), consumido como biblioteca e isolado atrás de um adapter. O RuleForge é a **camada de QA** em volta dele.
-
-```
-ruleforge-cli → ruleforge-sigma (adapter RSigma) → ruleforge-core (domínio/métricas/regressão)
-                                                      ↑
-                              ruleforge-report (JSON / Markdown / terminal)
-```
-
-## Instalação
-
-Requer Rust **1.97.1** (o `rust-toolchain.toml` seleciona a toolchain):
+Com [Rustup](https://rustup.rs/) instalado, execute na raiz do repositório:
 
 ```sh
-cargo build --release
+cargo build --release --locked -p ruleforge-cli
+./target/release/ruleforge --version
 ```
 
-O binário fica em `target/release/ruleforge`.
+O projeto fixa o Rust **1.97.1** em [`rust-toolchain.toml`](rust-toolchain.toml). Os exemplos usam um shell compatível com POSIX; no Windows, o binário compilado é `target\release\ruleforge.exe`.
 
-## Uso rápido
+## Testar uma mudança de regra
+
+O repositório inclui duas versões da mesma regra Sigma e [dez eventos sintéticos](docs/examples/datasets/process_creation_demo.jsonl). Rode os comandos abaixo na raiz do repositório:
 
 ```sh
-# 1. Valida as regras e o dataset.
-ruleforge validate --rules rules/
-ruleforge dataset check --dataset datasets/events.jsonl
+rf=./target/release/ruleforge
+v1=docs/examples/rules/whoami_v1.yml
+v2=docs/examples/rules/whoami_v2.yml
+dataset=docs/examples/datasets/process_creation_demo.jsonl
+out=reports/demo
+mkdir -p "$out"
 
-# 2. Cria uma baseline da versão atual da regra.
-ruleforge baseline create \
-    --rules rules/whoami.yml \
-    --dataset datasets/events.jsonl \
-    -o baseline.json
+# 1. Valide a regra candidata e o dataset.
+"$rf" validate --rules "$v2"
+"$rf" dataset check --dataset "$dataset"
 
-# 3. Testa a versão modificada contra a baseline.
-ruleforge test \
-    --rules rules/whoami.yml \
-    --dataset datasets/events.jsonl \
-    --baseline baseline.json
+# 2. Registre o resultado da regra de referência.
+"$rf" baseline create --rules "$v1" --dataset "$dataset" -o "$out/baseline.json"
+
+# 3. Compare a regra candidata e gere os relatórios.
+"$rf" test --rules "$v2" --dataset "$dataset" \
+  --baseline "$out/baseline.json" --report-dir "$out"
 ```
 
-Se a regra nova perdeu uma detecção conhecida, o `test` reprova com a evidência:
+**O último comando termina com código `1` de propósito.** A versão nova deixou de alertar em `evt-007`, onde o alerta era indevido (`noise_removed`), mas também deixou de alertar em `evt-004`, onde era esperado (`detection_lost`). O gate padrão `fail_on_new_fn` reprova essa perda de detecção.
 
-```text
-Suspicious Whoami Execution (49e1f2c3-8a9b-4c1d-9e2f-0123456789ab)
-  TP=4 FP=1 TN=3 FN=1 errors=0 excluded=1
-  precision=0.8 recall=0.8 f1=0.8 fpr=0.25 accuracy=0.7778
+| Resultado | Regra original | Regra candidata |
+|---|---:|---:|
+| Verdadeiros positivos (TP) | 5 | 4 |
+| Falsos positivos (FP) | 2 | 1 |
+| Verdadeiros negativos (TN) | 2 | 3 |
+| Falsos negativos (FN) | 0 | 1 |
+| Recall: proporção de alertas esperados que ocorreram | 100% | 80% |
 
-  regression vs baseline:
-    detection_lost     evt-004 (expected match)
-    noise_removed      evt-007 (expected no_match)
-    metrics_delta      precision +0.0857  recall -0.2000
+Abra `reports/demo/report.md` para ler a matriz, os eventos que mudaram e os resultados dos gates. Para automação, use `reports/demo/report.json`. Veja também o [cenário comentado](docs/examples/EXECUTION_EXAMPLE.md) e o [relatório de exemplo](docs/examples/outputs/test_v2_report.md).
 
-  gates:
-    fail_on_new_fn           FAIL
-    fail_on_evaluation_error ok
-    warn_on_new_fp           ok
-    max_recall_drop_pct      ok
+## Usar suas regras e eventos
 
-error: quality gates failed    # exit code 1
+`--rules` aceita um arquivo `.yml`/`.yaml` ou um diretório de regras, percorrido recursivamente. `--dataset` recebe um único arquivo `.jsonl` ou `.ndjson`, com um objeto por linha. Exemplo de linha:
+
+```json
+{"schema_version":1,"event_id":"evt-001","event":{"CommandLine":"whoami"},"labels":{"classification":"unknown"},"expectations":[{"rule_ref":"49e1f2c3-8a9b-4c1d-9e2f-0123456789ab","applicable":true,"expected":"match"}]}
 ```
 
-O relatório **não** declara a regra nova "melhor": ele apresenta as duas direções do trade-off (perdeu `evt-004`, removeu o FP de `evt-007`), e o gate decide o exit code.
+- `event` contém os campos que a regra Sigma consulta. Use um `event_id` único por linha.
+- Em `expectations`, `rule_ref` é o `id` da regra Sigma ou, para regras sem `id`, o slug derivado do nome do arquivo. `match` indica que se espera um alerta; `no_match`, que se espera silêncio.
+- Sem expectativa para a regra, com `applicable: false` ou com `expected: "unknown"`, o par regra–evento fica fora da matriz. `labels.classification` descreve o evento e não substitui a expectativa por regra. Quando uma métrica não pode ser calculada, o JSON informa o motivo em `reason` sem atribuir um valor numérico.
 
-## Comandos
+Para comparar versões, preserve o `rule_ref` e passe cada versão separadamente em `--rules`. Use o mesmo dataset para capturar e comparar a baseline: a CLI verifica o hash BLAKE3 dos bytes do arquivo, inclusive das expectativas. Se o dataset mudar, crie outra baseline **com a regra de referência** antes de comparar a candidata. A comparação exige ao menos uma regra em comum e calcula regressão apenas para as regras presentes nos dois conjuntos.
 
-| Comando | O que faz |
+## Referência da CLI
+
+| Comando | Quando usar |
 |---|---|
-| `ruleforge validate --rules <dir\|file>` | Valida regras Sigma (duplicatas de `id`, placeholders, correlações). |
-| `ruleforge dataset check --dataset <file>` | Valida um dataset JSONL (schema, unicidade de `event_id`). |
-| `ruleforge test --rules <dir\|file> --dataset <file> [--baseline <file>] [--report-dir <dir>] [--config <file>]` | Avalia e reporta matriz + métricas; com `--baseline`, adiciona regressão. |
-| `ruleforge baseline create --rules <dir\|file> --dataset <file> -o <file>` | Congela outcomes + hashes em uma baseline. |
-| `ruleforge baseline check --rules <dir\|file> --dataset <file> --baseline <file>` | Compara contra uma baseline (regressão + gates). |
+| `validate --rules <caminho>` | Verificar se os arquivos contêm regras Sigma válidas e ver os diagnósticos de ingestão. |
+| `dataset check --dataset <arquivo>` | Conferir o formato JSONL e a unicidade de `event_id`. |
+| `eval --rules <caminho> --dataset <arquivo>` | Inspecionar o resultado de cada par regra–evento no terminal. |
+| `test --rules <caminho> --dataset <arquivo> [--baseline <arquivo>] [--report-dir <diretório>]` | Gerar matriz e métricas por regra. Com `--baseline`, acrescenta deltas e gates. A saída padrão é `reports/`. |
+| `baseline create --rules <caminho> --dataset <arquivo> -o <arquivo>` | Salvar os resultados de referência, as métricas e os hashes dos insumos. |
+| `baseline check --rules <caminho> --dataset <arquivo> --baseline <arquivo>` | Ver a comparação e os gates no terminal, sem gravar relatórios. |
 
-`ruleforge test` grava `report.json` e `report.md` em `--report-dir` e imprime o resumo no terminal. Exit codes: `0` sucesso · `1` gates reprovados · `2` insumos inválidos · `3` erro interno.
+Use `./target/release/ruleforge <comando> --help` para ver os argumentos. Para controlar um job de CI, trate os códigos de saída da CLI:
 
-## Configuração
+| Código | Significado |
+|---:|---|
+| `0` | Comando concluído; pode haver avisos. |
+| `1` | Um ou mais gates de regressão reprovaram. `test` ainda grava os relatórios. |
+| `2` | Erro de uso, nos arquivos de entrada ou de acesso a arquivos. Com erros recuperáveis de regra ou dataset, `test` grava um relatório parcial, sem comparar a baseline. |
+| `3` | Erro interno. |
 
-A configuração opcional `ruleforge.json` ajusta limites e gates (os defaults são a opinião do projeto — FN é mais caro que FP):
+Durante a avaliação, `RF-DS-010` avisa no terminal que uma expectativa aponta para uma regra que não foi carregada. `dataset check` valida apenas o arquivo JSONL; não carrega regras.
+
+### Configuração de gates
+
+Passe o arquivo explicitamente com `--config ruleforge.json`. Os campos omitidos herdam os padrões; sem a opção, a CLI usa apenas os padrões internos. Este exemplo ajusta a queda máxima de recall para 5 pontos percentuais:
 
 ```json
 {
-  "limits": {
-    "max_rule_file_bytes": 1048576,
-    "max_event_line_bytes": 1048576,
-    "max_events_per_dataset": 1000000,
-    "max_rules": 100000
-  },
   "gates": {
-    "fail_on_new_fn": true,
-    "fail_on_evaluation_error": true,
-    "warn_on_new_fp": true,
-    "max_recall_drop_pct": null
+    "max_recall_drop_pct": 5
   }
 }
 ```
 
-`max_recall_drop_pct` reprova quando a queda de recall (em pontos percentuais) excede o valor.
+| Gate | Padrão | Efeito na comparação |
+|---|---|---|
+| `fail_on_new_fn` | `true` | Reprova se um alerta esperado que ocorria na baseline deixar de ocorrer. |
+| `warn_on_new_fp` | `true` | Avisa se surgir um falso positivo. O aviso, sozinho, não reprova. |
+| `max_recall_drop_pct` | `null` | Desativado por padrão. Um número de `0` a `100` reprova quedas **acima** do limite, em pontos percentuais, quando há recall calculável nas duas versões. |
+| `fail_on_evaluation_error` | `true` | Reservado para novos erros por par regra–evento. O adapter atual do RSigma não emite esse tipo de erro. |
 
-## Por que não usar só o RSigma?
+O bloco opcional `limits` aceita `max_rule_file_bytes`, `max_event_line_bytes`, `max_events_per_dataset` e `max_rules`. Os padrões são 1 MiB por arquivo de regra, 1 MiB por linha, 1.000.000 de linhas e 100.000 regras. O tamanho total do dataset é limitado a 1 GiB na CLI.
 
-O RSigma já traz `rule lint`, `rule backtest` (expectativas de **contagem** por regra), `rule test`, `rule tune` e `rule scorecard`. O RuleForge é **complementar** e cobre o que a `v0.28.0` não oferece: ground truth por par `(rule_id, event_id)` em dataset externo, matriz de confusão com TN/FPR/F1 e métricas *null-aware*, comparação A/B com delta **por evento** e rastreabilidade por hashes.
+## Escopo e limitações
 
-## Documentação
+A avaliação é local e usa o [RSigma 0.28.0](https://github.com/timescale/rsigma) para interpretar regras Sigma de detecção. Regras de correlação são diagnosticadas e não avaliadas; documentos Sigma de filtro não são aplicados; placeholders são rejeitados. Uma regra removida de um conjunto que ainda tem outras regras em comum não é contada como regressão.
 
-| Documento | Conteúdo |
-|---|---|
-| [SCOPE.md](SCOPE.md) | Escopo fechado do MVP e critérios de aceite |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Crates, contratos e fluxo de dados |
-| [docs/dataset-v1.md](docs/dataset-v1.md) | Contrato do dataset JSONL v1 |
-| [docs/rsigma-contract.md](docs/rsigma-contract.md) | Contrato real do adapter RSigma (0.28.0) |
-| [docs/examples/](docs/examples/EXECUTION_EXAMPLE.md) | Cenário canônico ponta a ponta |
+Os resultados descrevem o comportamento das regras **sobre os eventos fornecidos**, no motor indicado. A qualidade das expectativas e a representatividade do dataset determinam o que se pode concluir sobre a mudança.
 
-## Limitações
+## Documentação e suporte
 
-- As métricas valem **apenas** para o dataset declarado, no motor `rsigma 0.28.0` — não constituem garantia de eficácia em produção (o texto de limitação é fixo em todo relatório).
-- Regras de **correlação** e **filtros** são parseadas mas não avaliadas no MVP (`correlation_not_evaluated`/`filter_not_evaluated`); placeholders são rejeitados (`RF-RU-003`).
-- Remover uma regra inteira não é detectado como regressão (a comparação cobre regras presentes nas duas versões).
-- Sem banco de dados, HTTP, Tokio ou paralelismo no MVP.
+- [Contrato do dataset JSONL v1](docs/dataset-v1.md) — campos, limites e códigos de diagnóstico.
+- [Cenário de regressão completo](docs/examples/EXECUTION_EXAMPLE.md) — insumos, resultados por evento e cálculo das métricas.
+- [Arquitetura](ARCHITECTURE.md) e [contrato do RSigma](docs/rsigma-contract.md) — organização do workspace e semântica de avaliação.
+- [Estratégia de testes](TESTING_STRATEGY.md) — testes de contrato e casos de referência. Para rodar a suíte localmente: `cargo test --locked --workspace`.
+
+Para relatar um problema, use as [issues do repositório](https://github.com/svyc/RuleForge/issues) mantido por [@svyc](https://github.com/svyc). Inclua a versão da CLI, o comando executado e os diagnósticos relevantes.
 
 ## Licença
 
-Licença pendente de decisão do mantenedor (ver `LICENSE`).
+A licença do projeto está pendente de definição. Consulte [`LICENSE`](LICENSE).
