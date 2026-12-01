@@ -32,7 +32,10 @@ impl RsigmaEngine {
         let errors = inner.add_rules(load.entries.iter().map(|entry| &entry.ast));
         if let Some((index, source)) = errors.into_iter().next() {
             let rule = load.entries[index].reference.rule_ref.as_str().to_owned();
-            return Err(SigmaAdapterError::Compile { rule, source });
+            return Err(SigmaAdapterError::Compile {
+                rule,
+                source: Box::new(source),
+            });
         }
         let rules = load
             .entries
@@ -63,7 +66,11 @@ impl RsigmaEngine {
 
         let mut matched: HashMap<&str, Vec<FieldHit>> = HashMap::new();
         for result in &results {
+            // `parse.rs` garante `rule.id = Some(id|slug)` para toda regra
+            // aceita, então o motor sempre emite `rule_id`. A ausência indica
+            // um bug do adapter, nunca um veredito de no-match.
             let Some(rule_id) = result.header.rule_id.as_deref() else {
+                debug_assert!(false, "engine returned a result without a rule_id");
                 continue;
             };
             let evidence = result

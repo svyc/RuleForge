@@ -141,6 +141,25 @@ pub fn load_rules_from_paths(
             ));
         }
 
+        for filter in &collection.filters {
+            diagnostics.push(diagnostic(
+                RuleDiagnosticCode::FilterNotEvaluated,
+                path,
+                format!(
+                    "filter rule {} is not applied in the MVP",
+                    filter.id.as_deref().unwrap_or("<unnamed>")
+                ),
+            ));
+        }
+
+        for warning in collection.warnings() {
+            diagnostics.push(diagnostic(
+                RuleDiagnosticCode::ParserWarning,
+                path,
+                format!("parser warning: {warning}"),
+            ));
+        }
+
         for mut rule in collection.rules {
             if rule.title.trim().is_empty() {
                 diagnostics.push(diagnostic(
@@ -150,6 +169,7 @@ pub fn load_rules_from_paths(
                 ));
                 continue;
             }
+            let title = rule.title.trim().to_owned();
 
             let slug = slug_from_path(path);
             let rule_ref = match &rule.id {
@@ -184,7 +204,7 @@ pub fn load_rules_from_paths(
 
             let reference = SigmaRuleRef {
                 rule_ref,
-                title: rule.title.clone(),
+                title,
                 level: rule.level.map(|level| level.as_str().to_owned()),
                 source_path: path.clone(),
                 rule_hash,
@@ -262,6 +282,11 @@ fn slug_from_path(path: &Path) -> String {
     slug
 }
 
+/// Detecta placeholders Sigma `%nome%` por varredura textual do arquivo.
+///
+/// Heurística textual (antes do parse): um `%…%` em título, descrição ou
+/// comentário também dispara `RF-RU-003`. É uma limitação documentada do MVP,
+/// não uma análise por AST.
 fn has_placeholder(content: &str) -> bool {
     let bytes = content.as_bytes();
     let mut index = 0;
