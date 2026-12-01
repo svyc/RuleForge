@@ -3,6 +3,7 @@
 pub mod baseline;
 pub mod dataset;
 pub mod eval;
+pub mod fp;
 pub mod pipeline;
 pub mod test;
 pub mod validate;

@@ -51,6 +51,17 @@ mkdir -p "$out"
 
 Abra `reports/demo/report.md` para ler a matriz, os eventos que mudaram e os resultados dos gates. Para automação, use `reports/demo/report.json`. Veja também o [cenário comentado](docs/examples/EXECUTION_EXAMPLE.md) e o [relatório de exemplo](docs/examples/outputs/test_v2_report.md).
 
+### Investigar falsos positivos
+
+Use os mesmos caminhos do exemplo anterior para comparar a referência e uma candidata preparada pelo time:
+
+```sh
+"$rf" fp analyze --rules "$v1" --dataset "$dataset" --candidate "$v2" \
+  --format json > "$out/fp-analysis.json"
+```
+
+O relatório mostra a frequência dos campos em falsos e verdadeiros positivos, as duas matrizes e os IDs afetados. Sem `--format json`, a saída é Markdown. Em CI, mantenha os valores brutos fora do relatório; `--include-values` os inclui explicitamente para análise local. Consulte o [guia de análise e integração](docs/fp-analysis.md) para ver o contrato JSON e como reproduzir o teste com regras oficiais da SigmaHQ.
+
 ## Usar suas regras e eventos
 
 `--rules` aceita um arquivo `.yml`/`.yaml` ou um diretório de regras, percorrido recursivamente. `--dataset` recebe um único arquivo `.jsonl` ou `.ndjson`, com um objeto por linha. Exemplo de linha:
@@ -75,6 +86,7 @@ Para comparar versões, preserve o `rule_ref` e passe cada versão separadamente
 | `test --rules <caminho> --dataset <arquivo> [--baseline <arquivo>] [--report-dir <diretório>]` | Gerar matriz e métricas por regra. Com `--baseline`, acrescenta deltas e gates. A saída padrão é `reports/`. |
 | `baseline create --rules <caminho> --dataset <arquivo> -o <arquivo>` | Salvar os resultados de referência, as métricas e os hashes dos insumos. |
 | `baseline check --rules <caminho> --dataset <arquivo> --baseline <arquivo>` | Ver a comparação e os gates no terminal, sem gravar relatórios. |
+| `fp analyze --rules <caminho> --dataset <arquivo> [--candidate <caminho>] [--format markdown\|json]` | Investigar falsos positivos e medir o impacto de uma candidata. Retorna `0` se a análise for produzida; o gate continua em `test --baseline` ou `baseline check`. |
 
 Use `./target/release/ruleforge <comando> --help` para ver os argumentos. Para controlar um job de CI, trate os códigos de saída da CLI:
 
@@ -111,6 +123,8 @@ O bloco opcional `limits` aceita `max_rule_file_bytes`, `max_event_line_bytes`, 
 ## Escopo e limitações
 
 A avaliação é local e usa o [RSigma 0.28.0](https://github.com/timescale/rsigma) para interpretar regras Sigma de detecção. Regras de correlação são diagnosticadas e não avaliadas; documentos Sigma de filtro não são aplicados; placeholders são rejeitados. Uma regra removida de um conjunto que ainda tem outras regras em comum não é contada como regressão.
+
+Regras externas compatíveis podem ser lidas do disco sem conversão do YAML. Normalize os campos da telemetria para os nomes usados pelas regras e rotule as expectativas por regra. O RuleForge não replica pipelines de conversão ou mapeamentos específicos de um SIEM.
 
 Os resultados descrevem o comportamento das regras **sobre os eventos fornecidos**, no motor indicado. A qualidade das expectativas e a representatividade do dataset determinam o que se pode concluir sobre a mudança.
 
