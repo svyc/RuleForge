@@ -201,3 +201,48 @@ fn duplicate_ids_are_reported_and_exit_two() {
     assert_eq!(code, 2);
     assert!(stderr.contains("RF-RU-001"), "stderr: {stderr}");
 }
+
+#[test]
+fn a_parser_warning_does_not_fail_eval() {
+    let dir = tempdir().unwrap();
+    let rule = dir.path().join("warn.yml");
+    fs::write(
+        &rule,
+        "title: Warn\nid: 11111111-1111-4111-8111-111111111111\nstatus: unknown\nlogsource:\n  category: test\ndetection:\n  s:\n    Image: 'cmd.exe'\n  condition: s\n",
+    )
+    .unwrap();
+    let dataset = dir.path().join("d.jsonl");
+    fs::write(
+        &dataset,
+        "{\"schema_version\":1,\"event_id\":\"evt-001\",\"event\":{\"Image\":\"cmd.exe\"},\"labels\":{\"classification\":\"unknown\"}}\n",
+    )
+    .unwrap();
+    let (stdout, _stderr, code) = run(&[
+        "eval",
+        "--rules",
+        rule.to_str().unwrap(),
+        "--dataset",
+        dataset.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "stdout: {stdout}");
+    assert!(stdout.contains("evt-001 match"), "stdout: {stdout}");
+}
+
+#[test]
+fn a_missing_dataset_exits_two() {
+    let dir = tempdir().unwrap();
+    let rule = dir.path().join("a.yml");
+    fs::write(
+        &rule,
+        "title: A\nid: 11111111-1111-4111-8111-111111111111\nlogsource:\n  category: test\ndetection:\n  s:\n    Image: 'a.exe'\n  condition: s\n",
+    )
+    .unwrap();
+    let (_stdout, _stderr, code) = run(&[
+        "eval",
+        "--rules",
+        rule.to_str().unwrap(),
+        "--dataset",
+        dir.path().join("missing.jsonl").to_str().unwrap(),
+    ]);
+    assert_eq!(code, 2);
+}
