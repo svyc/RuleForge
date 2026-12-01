@@ -4,13 +4,11 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::Args;
-use ruleforge_core::{
-    dataset::{DatasetLimits, load_dataset},
-    outcome::Outcome,
-};
-use ruleforge_sigma::{RsigmaEngine, RuleLimits, load_rules};
+use ruleforge_core::{config::Config, dataset::load_dataset, outcome::Outcome};
+use ruleforge_sigma::{RsigmaEngine, load_rules};
 
 use super::InvalidInputs;
+use crate::config::{dataset_limits, rule_limits};
 
 /// Argumentos de `ruleforge eval`.
 #[derive(Debug, Args)]
@@ -24,10 +22,10 @@ pub struct EvalArgs {
 }
 
 /// Avalia as regras contra o dataset e imprime o outcome por par.
-pub fn run_eval(args: EvalArgs) -> Result<()> {
-    let load = load_rules(&args.rules, &RuleLimits::default())?;
+pub fn run_eval(args: EvalArgs, config: &Config) -> Result<()> {
+    let load = load_rules(&args.rules, &rule_limits(&config.limits))?;
     let engine = RsigmaEngine::build(&load)?;
-    let dataset = load_dataset(&args.dataset, &DatasetLimits::default())?;
+    let dataset = load_dataset(&args.dataset, &dataset_limits(&config.limits))?;
 
     let mut has_errors = false;
     for diagnostic in load.diagnostics() {
