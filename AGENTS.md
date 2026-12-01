@@ -2,7 +2,7 @@
 
 ## Ponto de partida
 
-- `rust-toolchain.toml` seleciona o MSRV 1.97.1. A Fase 1 implementa o [dataset v1](docs/dataset-v1.md) em `ruleforge-core`; a Fase 2 implementa o [adapter RSigma](docs/rsigma-contract.md) em `ruleforge-sigma` (`load_rules` + `RsigmaEngine::evaluate`). A CLI ainda é um esqueleto. A configuração local `.opencode/opencode.jsonc` é ignorada pelo Git.
+- `rust-toolchain.toml` seleciona o MSRV 1.97.1. Fases 1–6 implementadas: o [dataset v1](docs/dataset-v1.md) vive em `ruleforge-core`, o [adapter RSigma](docs/rsigma-contract.md) vive em `ruleforge-sigma`, a CLI oferece `validate`, `dataset check`, `test`, `baseline create/check` e `fp analyze`, e os relatórios existem em Markdown, JSON e terminal. A configuração local `.opencode/opencode.jsonc` é ignorada pelo Git.
 - Antes de implementar, leia [SCOPE.md](SCOPE.md) §§6, 8 e 12, a fase em `IMPLEMENTATION_PLAN.md` e os ADRs aplicáveis em `DECISIONS.md`. Consulte [ARCHITECTURE.md](ARCHITECTURE.md) e [TESTING_STRATEGY.md](TESTING_STRATEGY.md) nas seções da tarefa. O plano, os ADRs e o roteiro `Plan` → `Build` (`OPENCODE_AGENT_STRATEGY.md`) são ignorados pelo Git e podem faltar em um clone.
 - Trabalhe uma fase autorizada por vez, com testes junto da funcionalidade. O MVP termina na Fase 5; fases posteriores e desvios de ADRs aceitos exigem novo ADR. Ao fechar uma fase, registre critérios de aceite, validações e pendências no plano e decisões novas nos ADRs.
 

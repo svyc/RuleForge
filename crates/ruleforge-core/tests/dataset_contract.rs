@@ -38,6 +38,21 @@ fn file(contents: impl AsRef<[u8]>) -> std::io::Result<NamedTempFile> {
 }
 
 #[test]
+fn scan_dataset_can_stop_at_the_first_rejected_record() {
+    let mut source = NamedTempFile::new().unwrap();
+    writeln!(source, "not-json").unwrap();
+    writeln!(source, "{{malformed-not-read}}").unwrap();
+    let mut consumed = 0;
+    let result = scan_dataset(source.path(), &DatasetLimits::default(), |line| {
+        consumed += 1;
+        !matches!(line, DatasetLine::Rejected(_))
+    });
+    assert_eq!(consumed, 1);
+    let error = result.unwrap_err();
+    assert_eq!(error.diagnostic.code, DiagnosticCode::InvalidSchema);
+}
+
+#[test]
 fn canonical_fixture_keeps_expectations_independent_of_classification() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(CANONICAL_PATH);
     let result = load_dataset(&path, &DatasetLimits::default()).unwrap();
@@ -191,16 +206,19 @@ fn streaming_consumer_receives_lines_before_the_file_is_complete() {
     let text = format!("{}\n{{\"bad\":\n{}\n", record("first"), record("third"));
     let input = file(&text).unwrap();
     let mut deliveries = Vec::new();
-    let mut consume = |entry| match entry {
-        DatasetLine::Event { line, event } => {
-            deliveries.push((line, event.event_id.as_str().to_owned()))
+    let mut consume = |entry| {
+        match entry {
+            DatasetLine::Event { line, event } => {
+                deliveries.push((line, event.event_id.as_str().to_owned()))
+            }
+            DatasetLine::Rejected(diagnostic) => {
+                deliveries.push((
+                    diagnostic.line.unwrap_or_default(),
+                    diagnostic.code.as_str().to_owned(),
+                ));
+            }
         }
-        DatasetLine::Rejected(diagnostic) => {
-            deliveries.push((
-                diagnostic.line.unwrap_or_default(),
-                diagnostic.code.as_str().to_owned(),
-            ));
-        }
+        true
     };
 
     let limits = DatasetLimits {
@@ -214,7 +232,7 @@ fn streaming_consumer_receives_lines_before_the_file_is_complete() {
         [(1, "first".to_owned()), (2, "RF-DS-001".to_owned())]
     );
 
-    let summary = scan_dataset(input.path(), &DatasetLimits::default(), |_| {}).unwrap();
+    let summary = scan_dataset(input.path(), &DatasetLimits::default(), |_| true).unwrap();
     assert_eq!(summary.lines_read, 3);
     assert_eq!(summary.dataset_errors, 1);
     assert_eq!(

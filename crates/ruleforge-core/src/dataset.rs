@@ -180,8 +180,14 @@ pub fn load_dataset(
     let mut events = Vec::new();
     let mut diagnostics = Vec::new();
     let summary = scan_dataset(path, limits, |line| match line {
-        DatasetLine::Event { event, .. } => events.push(event),
-        DatasetLine::Rejected(diagnostic) => diagnostics.push(diagnostic),
+        DatasetLine::Event { event, .. } => {
+            events.push(event);
+            true
+        }
+        DatasetLine::Rejected(diagnostic) => {
+            diagnostics.push(diagnostic);
+            true
+        }
     })?;
     Ok(DatasetLoadResult {
         path: path.to_path_buf(),
@@ -204,7 +210,7 @@ pub fn load_dataset(
 pub fn scan_dataset(
     path: &Path,
     limits: &DatasetLimits,
-    consume: impl FnMut(DatasetLine),
+    consume: impl FnMut(DatasetLine) -> bool,
 ) -> Result<DatasetSummary, DatasetError> {
     let metadata = fs::metadata(path).map_err(|err| DatasetError::io(path, None, err))?;
     validate_file(path, &metadata, limits)?;
@@ -252,7 +258,7 @@ fn read_dataset(
     path: &Path,
     mut reader: impl BufRead,
     limits: &DatasetLimits,
-    mut consume: impl FnMut(DatasetLine),
+    mut consume: impl FnMut(DatasetLine) -> bool,
 ) -> Result<DatasetSummary, DatasetError> {
     let mut line = Vec::new();
     let mut first_seen = HashMap::new();
@@ -315,7 +321,14 @@ fn read_dataset(
         if matches!(delivery, DatasetLine::Rejected(_)) {
             dataset_errors += 1;
         }
-        consume(delivery);
+        if !consume(delivery) {
+            return Err(DatasetError::reject(diagnostic(
+                path,
+                Some(lines_read),
+                DiagnosticCode::InvalidSchema,
+                "dataset processing stopped after a rejected record",
+            )));
+        }
     }
 
     if lines_read == 0 {

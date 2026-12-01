@@ -133,6 +133,31 @@ fn fp_analyze_pairs_rules_by_reference_even_when_file_order_changes() {
 }
 
 #[test]
+fn fp_analyze_stops_after_the_first_invalid_record() {
+    let dir = tempdir().unwrap();
+    let dataset = dir.path().join("invalid-first.jsonl");
+    let mut lines = vec!["not-json\n".to_owned()];
+    lines.extend((0..100_000).map(|index| format!(
+        "{{\"schema_version\":1,\"event_id\":\"evt-{index}\",\"event\":{{\"a\":1}},\"labels\":{{\"classification\":\"unknown\"}}}}\n"
+    )));
+    fs::write(&dataset, lines.concat()).unwrap();
+
+    let (stdout, stderr, code) = run(&[
+        "fp",
+        "analyze",
+        "--rules",
+        DEMO_RULE,
+        "--dataset",
+        &dataset.to_string_lossy(),
+        "--format",
+        "json",
+    ]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stdout.is_empty(), "{stdout}");
+    assert!(stderr.contains("RF-DS-001"), "{stderr}");
+}
+
+#[test]
 fn fp_analyze_reports_invalid_dataset_positions_without_logging_values() {
     let dir = tempdir().unwrap();
     let data = dir.path().join("invalid.jsonl");
@@ -302,6 +327,28 @@ fn fp_analyze_rejects_unverified_rule_sets_without_leaking_parser_input() {
         assert!(stderr.contains(expected), "{stderr}");
         assert!(!stderr.contains("private_marker"), "{stderr}");
     }
+}
+
+#[test]
+fn baseline_create_creates_the_parent_directory() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("nested").join("v1.json");
+    let (_, stderr, code) = run(&[
+        "baseline",
+        "create",
+        "--rules",
+        DEMO_RULE,
+        "--dataset",
+        DEMO_DATASET,
+        "-o",
+        &output.to_string_lossy(),
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        output.is_file(),
+        "baseline was not written to {}",
+        output.display()
+    );
 }
 
 fn create_demo_baseline(path: &Path) {
