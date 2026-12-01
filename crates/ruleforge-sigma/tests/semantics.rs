@@ -206,3 +206,90 @@ fn condition_combinators_match_the_spec() {
         assert_eq!(matches(detection, event), *expected, "{name}");
     }
 }
+
+#[test]
+fn exotic_modifiers_documented_behavior() {
+    let cases: &[(&str, &str, Value, bool)] = &[
+        (
+            "re_hit",
+            "sel:\n    CommandLine|re: 'cmd.*whoami'\ncondition: sel",
+            json!({"CommandLine": "cmd /c whoami"}),
+            true,
+        ),
+        (
+            "re_miss",
+            "sel:\n    CommandLine|re: 'cmd.*whoami'\ncondition: sel",
+            json!({"CommandLine": "powershell whoami"}),
+            false,
+        ),
+        (
+            "base64_hit",
+            "sel:\n    Data|base64: 'whoami'\ncondition: sel",
+            json!({"Data": "d2hvYW1p"}),
+            true,
+        ),
+        (
+            "base64_miss",
+            "sel:\n    Data|base64: 'whoami'\ncondition: sel",
+            json!({"Data": "bHMgLWxh"}),
+            false,
+        ),
+        (
+            "base64offset_hit",
+            "sel:\n    Data|base64offset|contains: 'Test'\ncondition: sel",
+            json!({"Data": "VGVzdGluZw=="}),
+            true,
+        ),
+        (
+            "windash_hit",
+            "sel:\n    CommandLine|windash|contains: '-NoProfile'\ncondition: sel",
+            json!({"CommandLine": "/NoProfile"}),
+            true,
+        ),
+        (
+            "cidr_hit",
+            "sel:\n    SourceIp|cidr: '10.0.0.0/8'\ncondition: sel",
+            json!({"SourceIp": "10.1.2.3"}),
+            true,
+        ),
+        (
+            "cidr_miss",
+            "sel:\n    SourceIp|cidr: '10.0.0.0/8'\ncondition: sel",
+            json!({"SourceIp": "192.168.1.1"}),
+            false,
+        ),
+        (
+            "cased_hit",
+            "sel:\n    Image|cased: 'cmd.exe'\ncondition: sel",
+            json!({"Image": "cmd.exe"}),
+            true,
+        ),
+        (
+            "cased_miss",
+            "sel:\n    Image|cased: 'cmd.exe'\ncondition: sel",
+            json!({"Image": "CMD.EXE"}),
+            false,
+        ),
+        (
+            "fieldref_hit",
+            "sel:\n    Target|fieldref: Source\ncondition: sel",
+            json!({"Source": "x", "Target": "x"}),
+            true,
+        ),
+        (
+            "gt_hit",
+            "sel:\n    Count|gt: 5\ncondition: sel",
+            json!({"Count": 10}),
+            true,
+        ),
+        (
+            "gt_miss",
+            "sel:\n    Count|gt: 5\ncondition: sel",
+            json!({"Count": 3}),
+            false,
+        ),
+    ];
+    for (name, detection, event, expected) in cases {
+        assert_eq!(matches(detection, event), *expected, "{name}");
+    }
+}
