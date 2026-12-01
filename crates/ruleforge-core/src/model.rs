@@ -20,7 +20,7 @@ pub enum IdentifierError {
     InvalidEventId,
     /// A referência da regra deve ser um identificador, não um caminho.
     #[error(
-        "rule_ref must be a nonempty rule ID or slug without whitespace, controls or path separators"
+        "rule_ref must be a nonempty rule ID or slug without whitespace, controls, or path syntax"
     )]
     InvalidRuleRef,
 }
@@ -65,7 +65,9 @@ impl TryFrom<String> for RuleRef {
     type Error = IdentifierError;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        if is_token(&value) && !value.contains(['/', '\\']) && !matches!(value.as_str(), "." | "..")
+        if is_token(&value)
+            && !value.contains(['/', '\\', ':'])
+            && !matches!(value.as_str(), "." | "..")
         {
             Ok(Self(value))
         } else {
@@ -82,7 +84,7 @@ fn is_token(value: &str) -> bool {
 }
 
 /// Classificação global informativa, independente das expectativas.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Classification {
     /// Evento benigno.
@@ -91,6 +93,17 @@ pub enum Classification {
     Malicious,
     /// Classificação global desconhecida.
     Unknown,
+}
+
+impl<'de> Deserialize<'de> for Classification {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "benign" => Ok(Self::Benign),
+            "malicious" => Ok(Self::Malicious),
+            "unknown" => Ok(Self::Unknown),
+            _ => Err(de::Error::custom("invalid classification value")),
+        }
+    }
 }
 
 /// Metadados informativos de um evento.
@@ -108,7 +121,7 @@ pub struct Labels {
 }
 
 /// Resultado declarado no envelope JSONL para uma expectativa.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Expected {
     /// A regra deve detectar o evento.
@@ -117,6 +130,17 @@ pub enum Expected {
     NoMatch,
     /// O dataset não declara um resultado conhecido.
     Unknown,
+}
+
+impl<'de> Deserialize<'de> for Expected {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "match" => Ok(Self::Match),
+            "no_match" => Ok(Self::NoMatch),
+            "unknown" => Ok(Self::Unknown),
+            _ => Err(de::Error::custom("invalid expected value")),
+        }
+    }
 }
 
 /// Expectativa de uma regra para o evento que contém este registro.

@@ -243,7 +243,7 @@ Padrões obrigatórios: erros **estruturados** carregam posição (arquivo, linh
 
 ## 6. Memória e processamento em lotes
 
-- **Streaming**: `BufReader` consome linhas com limite de bytes antes do parsing; os eventos aceitos e diagnósticos ficam em memória. A [leitura da Fase 1](docs/dataset-v1.md#leitura-e-determinismo) limita arquivo, linha e quantidade de registros, e calcula BLAKE3 enquanto consome os bytes.
+- **Streaming**: `BufReader` consome linhas com limite de bytes antes do parsing. A [leitura da Fase 1](docs/dataset-v1.md#leitura-e-determinismo) limita arquivo, linha e quantidade de registros, e calcula BLAKE3 enquanto consome os bytes. `scan_dataset` entrega eventos e diagnósticos incrementalmente; `load_dataset` os coleta em memória.
 - **Profundidade**: `serde_json` limita recursão de `Value` a 128 níveis por padrão (proteção gratuita contra nesting malicioso; documentada como barreira, ADR-014).
 - **Lotes**: avaliação por bloco (`batch_size` default 10.000 eventos × todas as regras carregadas) para emitir progresso (`tracing`) e manter picos de memória previsíveis; um `EvaluationOutcome` por par é acumulado e agregado no fim (ordenação estável antes da renderização).
 - **YAML de regras**: checagem de tamanho antes de ler; o parse delegado ao `rsigma-parser` (que usa `yaml_serde` 0.10 internamente) — limites do YAML são do motor; os nossos limites de arquivo valem antes.

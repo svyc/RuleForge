@@ -92,6 +92,31 @@ impl DatasetLoadResult {
     }
 }
 
+/// Linha entregue ao consumidor de uma leitura incremental.
+#[derive(Debug)]
+pub enum DatasetLine {
+    /// Registro válido e sua posição de origem.
+    Event {
+        /// Linha física a partir de 1.
+        line: usize,
+        /// Evento aceito.
+        event: DatasetEvent,
+    },
+    /// Registro rejeitado sem interromper a leitura do arquivo.
+    Rejected(Diagnostic),
+}
+
+/// Contagem e identidade de um arquivo lido até o fim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DatasetSummary {
+    /// Hash de todos os bytes originais lidos.
+    pub dataset_hash: DatasetHash,
+    /// Número de linhas físicas lidas.
+    pub lines_read: usize,
+    /// Número de linhas rejeitadas.
+    pub dataset_errors: usize,
+}
+
 /// Descobre arquivos regulares `.jsonl`/`.ndjson` em ordem de caminho estável.
 ///
 /// A entrada pode ser um arquivo ou diretório. Links encontrados dentro de
@@ -142,6 +167,7 @@ fn has_dataset_extension(path: &Path) -> bool {
 ///
 /// Linhas inválidas não entram em `events`. IDs duplicados são rejeitados
 /// a partir da segunda ocorrência válida. O hash usa bytes, sem normalização.
+/// Para processar sem guardar todos os eventos e diagnósticos, use [`scan_dataset`].
 ///
 /// # Errors
 ///
@@ -151,6 +177,35 @@ pub fn load_dataset(
     path: &Path,
     limits: &DatasetLimits,
 ) -> Result<DatasetLoadResult, DatasetError> {
+    let mut events = Vec::new();
+    let mut diagnostics = Vec::new();
+    let summary = scan_dataset(path, limits, |line| match line {
+        DatasetLine::Event { event, .. } => events.push(event),
+        DatasetLine::Rejected(diagnostic) => diagnostics.push(diagnostic),
+    })?;
+    Ok(DatasetLoadResult {
+        path: path.to_path_buf(),
+        events,
+        diagnostics,
+        dataset_hash: summary.dataset_hash,
+        lines_read: summary.lines_read,
+    })
+}
+
+/// Entrega linhas na ordem do arquivo sem acumular payloads ou diagnósticos.
+///
+/// A leitura mantém os IDs já aceitos para verificar duplicatas. Só um retorno
+/// bem-sucedido garante que as entregas representam o arquivo completo.
+///
+/// # Errors
+///
+/// Retorna as mesmas falhas fatais que [`load_dataset`]. O consumidor pode já
+/// ter recebido linhas quando a leitura falhar.
+pub fn scan_dataset(
+    path: &Path,
+    limits: &DatasetLimits,
+    consume: impl FnMut(DatasetLine),
+) -> Result<DatasetSummary, DatasetError> {
     let metadata = fs::metadata(path).map_err(|err| DatasetError::io(path, None, err))?;
     validate_file(path, &metadata, limits)?;
     let file = File::open(path).map_err(|err| DatasetError::io(path, None, err))?;
@@ -162,7 +217,7 @@ pub fn load_dataset(
     // Metadata rejects oversized inputs before reading. The extra byte detects
     // files that grow after the check without reading an unbounded stream.
     let reader = BufReader::new(file.take(limits.max_file_bytes.saturating_add(1)));
-    read_dataset(path, reader, limits)
+    read_dataset(path, reader, limits, consume)
 }
 
 fn validate_file(
@@ -197,63 +252,70 @@ fn read_dataset(
     path: &Path,
     mut reader: impl BufRead,
     limits: &DatasetLimits,
-) -> Result<DatasetLoadResult, DatasetError> {
+    mut consume: impl FnMut(DatasetLine),
+) -> Result<DatasetSummary, DatasetError> {
     let mut line = Vec::new();
-    let mut events = Vec::new();
-    let mut diagnostics = Vec::new();
     let mut first_seen = HashMap::new();
     let mut hasher = blake3::Hasher::new();
-    let mut lines_read = 0;
+    let mut lines_read = 0usize;
+    let mut dataset_errors = 0;
 
     loop {
+        let next_line = lines_read.checked_add(1);
         let line_status =
             read_bounded_line(&mut reader, &mut line, limits.max_line_bytes, &mut hasher)
-                .map_err(|error| DatasetError::io(path, Some(lines_read + 1), error))?;
+                .map_err(|error| DatasetError::io(path, next_line, error))?;
         if hasher.count() > limits.max_file_bytes {
             return Err(file_too_large(path, limits));
         }
         if line_status == LineStatus::EndOfFile {
             break;
         }
-        lines_read += 1;
-        if lines_read > limits.max_events {
+        if lines_read == limits.max_events {
             return Err(DatasetError::reject(diagnostic(
                 path,
-                Some(lines_read),
+                next_line,
                 DiagnosticCode::TooManyEvents,
                 format!("dataset exceeds {} records", limits.max_events),
             )));
         }
+        lines_read += 1;
 
-        if line_status == LineStatus::TooLarge {
-            diagnostics.push(diagnostic(
+        let delivery = if line_status == LineStatus::TooLarge {
+            DatasetLine::Rejected(diagnostic(
                 path,
                 Some(lines_read),
                 DiagnosticCode::LineTooLarge,
                 format!("line exceeds {} bytes", limits.max_line_bytes),
-            ));
-            continue;
+            ))
+        } else {
+            match decode_record(path, lines_read, &line) {
+                Ok(event) => match first_seen.entry(event.event_id.clone()) {
+                    Entry::Vacant(first) => {
+                        first.insert(lines_read);
+                        DatasetLine::Event {
+                            line: lines_read,
+                            event,
+                        }
+                    }
+                    Entry::Occupied(first) => {
+                        let mut duplicate = diagnostic(
+                            path,
+                            Some(lines_read),
+                            DiagnosticCode::DuplicateEventId,
+                            "duplicate event_id",
+                        );
+                        duplicate.related_line = Some(*first.get());
+                        DatasetLine::Rejected(duplicate)
+                    }
+                },
+                Err(error) => DatasetLine::Rejected(error),
+            }
+        };
+        if matches!(delivery, DatasetLine::Rejected(_)) {
+            dataset_errors += 1;
         }
-
-        match decode_record(path, lines_read, &line) {
-            Ok(event) => match first_seen.entry(event.event_id.clone()) {
-                Entry::Vacant(first) => {
-                    first.insert(lines_read);
-                    events.push(event);
-                }
-                Entry::Occupied(first) => {
-                    let mut duplicate = diagnostic(
-                        path,
-                        Some(lines_read),
-                        DiagnosticCode::DuplicateEventId,
-                        "duplicate event_id",
-                    );
-                    duplicate.related_line = Some(*first.get());
-                    diagnostics.push(duplicate);
-                }
-            },
-            Err(error) => diagnostics.push(error),
-        }
+        consume(delivery);
     }
 
     if lines_read == 0 {
@@ -265,12 +327,10 @@ fn read_dataset(
         )));
     }
 
-    Ok(DatasetLoadResult {
-        path: path.to_path_buf(),
-        events,
-        diagnostics,
+    Ok(DatasetSummary {
         dataset_hash: DatasetHash(hasher.finalize()),
         lines_read,
+        dataset_errors,
     })
 }
 
@@ -363,7 +423,11 @@ fn json_diagnostic(
                     path,
                     Some(line),
                     DiagnosticCode::InvalidSchema,
-                    format!("invalid v1 envelope near column {}", error.column()),
+                    format!(
+                        "{} near column {}",
+                        schema_error_kind(&error),
+                        error.column()
+                    ),
                 );
             }
             Err(syntax_error) => error = syntax_error,
@@ -394,6 +458,25 @@ fn json_diagnostic(
             .to_string(),
     );
     invalid
+}
+
+fn schema_error_kind(error: &serde_json::Error) -> &'static str {
+    // Keep only known error classes; serde's full text can include input values.
+    let message = error.to_string();
+    [
+        ("unknown field", "unknown field in v1 envelope"),
+        ("duplicate field", "duplicate field in v1 envelope"),
+        ("missing field", "missing required field in v1 envelope"),
+        ("invalid type", "wrong field type in v1 envelope"),
+        (
+            "invalid classification value",
+            "invalid classification value",
+        ),
+        ("invalid expected value", "invalid expected value"),
+    ]
+    .into_iter()
+    .find_map(|(prefix, kind)| message.starts_with(prefix).then_some(kind))
+    .unwrap_or("invalid v1 envelope")
 }
 
 fn diagnostic(

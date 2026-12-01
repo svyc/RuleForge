@@ -4,7 +4,7 @@ use std::{fs, io::Write, path::Path};
 
 use proptest::prelude::*;
 use ruleforge_core::{
-    dataset::{DatasetLimits, discover_datasets, load_dataset},
+    dataset::{DatasetLimits, DatasetLine, discover_datasets, load_dataset, scan_dataset},
     diagnostic::DiagnosticCode,
     model::{Classification, DatasetEvent, ExclusionReason, PairExpectation, RuleRef},
 };
@@ -187,6 +187,43 @@ fn limits_bound_physical_lines_and_reject_whole_files() {
 }
 
 #[test]
+fn streaming_consumer_receives_lines_before_the_file_is_complete() {
+    let text = format!("{}\n{{\"bad\":\n{}\n", record("first"), record("third"));
+    let input = file(&text).unwrap();
+    let mut deliveries = Vec::new();
+    let mut consume = |entry| match entry {
+        DatasetLine::Event { line, event } => {
+            deliveries.push((line, event.event_id.as_str().to_owned()))
+        }
+        DatasetLine::Rejected(diagnostic) => {
+            deliveries.push((
+                diagnostic.line.unwrap_or_default(),
+                diagnostic.code.as_str().to_owned(),
+            ));
+        }
+    };
+
+    let limits = DatasetLimits {
+        max_events: 2,
+        ..DatasetLimits::default()
+    };
+    let error = scan_dataset(input.path(), &limits, &mut consume).unwrap_err();
+    assert_eq!(error.diagnostic.code, DiagnosticCode::TooManyEvents);
+    assert_eq!(
+        deliveries,
+        [(1, "first".to_owned()), (2, "RF-DS-001".to_owned())]
+    );
+
+    let summary = scan_dataset(input.path(), &DatasetLimits::default(), |_| {}).unwrap();
+    assert_eq!(summary.lines_read, 3);
+    assert_eq!(summary.dataset_errors, 1);
+    assert_eq!(
+        summary.dataset_hash.to_string(),
+        blake3::hash(text.as_bytes()).to_hex().as_str()
+    );
+}
+
+#[test]
 fn empty_dataset_and_serde_recursion_limit_are_distinguished() {
     let empty = file("").unwrap();
     let error = load_dataset(empty.path(), &DatasetLimits::default()).unwrap_err();
@@ -215,6 +252,9 @@ fn rejects_positional_arrays_duplicate_keys_and_path_like_rule_refs() {
     let mut rule_path = record("rule-path");
     rule_path["expectations"] =
         json!([{"rule_ref": "src/rule.yml", "applicable": true, "expected": "match"}]);
+    let mut drive_relative = record("rule-drive");
+    drive_relative["expectations"] =
+        json!([{"rule_ref": "C:rule.yml", "applicable": true, "expected": "match"}]);
     let invalid = [
         (
             "[1,\"array\",{}, {\"classification\":\"unknown\"}]".to_owned(),
@@ -227,6 +267,10 @@ fn rejects_positional_arrays_duplicate_keys_and_path_like_rule_refs() {
             DiagnosticCode::InvalidSchema,
         ),
         (rule_path.to_string(), DiagnosticCode::InvalidRuleReference),
+        (
+            drive_relative.to_string(),
+            DiagnosticCode::InvalidRuleReference,
+        ),
     ];
     let input = file(
         invalid
@@ -246,6 +290,32 @@ fn rejects_positional_arrays_duplicate_keys_and_path_like_rule_refs() {
             .collect::<Vec<_>>(),
         invalid.map(|(_, code)| code)
     );
+}
+
+#[test]
+fn classification_and_expected_must_be_json_strings() {
+    let mut lines = Vec::new();
+    for wrong_type in [json!({"unknown": null}), json!(true), json!(42)] {
+        let mut classification = record("classification");
+        classification["labels"]["classification"] = wrong_type.clone();
+        lines.push(classification.to_string());
+
+        let mut expected = record("expected");
+        expected["expectations"] =
+            json!([{"rule_ref": "rule", "applicable": true, "expected": wrong_type}]);
+        lines.push(expected.to_string());
+    }
+    lines.push(r#"{"labels":{"classification":true},"schema_version":"#.to_owned());
+    let input = file(lines.join("\n")).unwrap();
+    let result = load_dataset(input.path(), &DatasetLimits::default()).unwrap();
+
+    assert!(result.events.is_empty());
+    assert_eq!(result.dataset_errors(), 7);
+    for diag in &result.diagnostics[..6] {
+        assert_eq!(diag.code, DiagnosticCode::InvalidSchema);
+        assert!(diag.message.contains("wrong field type"));
+    }
+    assert_eq!(result.diagnostics[6].code, DiagnosticCode::InvalidJson);
 }
 
 #[test]

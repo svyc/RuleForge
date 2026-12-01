@@ -8,7 +8,7 @@ Cada arquivo `.jsonl` ou `.ndjson` contém um objeto JSON por linha. O [dataset 
 | `event_id` | String não vazia, sem espaços em branco ou caracteres de controle. Único no arquivo entre os registros aceitos. |
 | `event` | Objeto JSON obrigatório. Suas chaves e valores são dados do evento e não fazem parte do envelope estrito. |
 | `labels` | Objeto obrigatório. `classification` é `benign`, `malicious` ou `unknown`; `technique`, `scenario` e `origin` são strings opcionais ou `null`. |
-| `expectations` | Lista opcional; quando omitida equivale a `[]`. Cada entrada exige `rule_ref` (UUID Sigma ou slug, sem separadores de caminho), `applicable` (booleano) e `expected` (`match`, `no_match` ou `unknown`). Uma regra só pode aparecer uma vez por evento. |
+| `expectations` | Lista opcional; quando omitida equivale a `[]`. Cada entrada exige `rule_ref` (UUID Sigma ou slug, sem espaços em branco, controles, `/`, `\` ou `:`; `.` e `..` são inválidos), `applicable` (booleano) e `expected` (string `match`, `no_match` ou `unknown`). Uma regra só pode aparecer uma vez por evento. |
 
 O envelope, `labels` e cada objeto de expectativa rejeitam chaves desconhecidas ou duplicadas. Identificadores mantêm a grafia original e são sensíveis a maiúsculas. A Fase 1 verifica a forma das referências; a verificação de que uma regra existe depende da ingestão das regras em uma fase posterior.
 
@@ -18,10 +18,10 @@ O envelope, `labels` e cada objeto de expectativa rejeitam chaves desconhecidas 
 
 ## Leitura e determinismo
 
-- `discover_datasets` encontra arquivos regulares em ordem de caminho, sem seguir links encontrados dentro do diretório. `load_dataset` lê e valida **um arquivo** por chamada, preservando a ordem dos eventos e das expectativas.
+- `discover_datasets` encontra arquivos regulares em ordem de caminho, sem seguir links encontrados dentro do diretório. `scan_dataset` valida **um arquivo** e entrega cada linha aceita ou rejeitada ao consumidor em ordem. Mantém os IDs aceitos para detectar duplicatas, sem acumular payloads ou diagnósticos. `load_dataset` é a variante que coleta ambos em memória.
 - A leitura aceita LF, CRLF e última linha sem separador. Linhas em branco são inválidas. Os limites padrão por arquivo são **1 GiB** de bytes originais, **1 MiB** por linha sem separador e **1.000.000** de linhas físicas, inclusive linhas rejeitadas. Os limites podem ser ajustados em `DatasetLimits`.
 - O hash BLAKE3 usa todos os bytes lidos, inclusive separadores e linhas rejeitadas. A serialização do modelo normaliza a representação JSON, mas não altera identificadores, ordem dos eventos ou o hash do insumo original.
-- Uma falha de linha é registrada e a leitura continua. Em duplicatas de `event_id`, vale a primeira ocorrência válida. Arquivo vazio, falha de acesso e excesso de tamanho ou contagem do arquivo retornam erro fatal, sem resultado parcial.
+- Uma falha de linha é registrada e a leitura continua. Em duplicatas de `event_id`, vale a primeira ocorrência válida. Arquivo vazio, falha de acesso e excesso de tamanho ou contagem do arquivo retornam erro fatal, sem resumo ou hash final. O consumidor de `scan_dataset` pode ter recebido linhas antes de uma falha fatal e só deve considerar o arquivo completo após sucesso.
 
 ## Diagnósticos
 
