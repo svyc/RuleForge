@@ -9,6 +9,9 @@ use ruleforge_sigma::SigmaAdapterError;
 mod commands;
 mod config;
 
+use commands::baseline::BaselineCommand;
+use commands::dataset::DatasetCommand;
+
 #[derive(Debug, Parser)]
 #[command(name = "ruleforge", version, about = "Detection QA for Sigma rules")]
 struct Cli {
@@ -25,6 +28,14 @@ enum Command {
     Eval(commands::eval::EvalArgs),
     /// Evaluate and report per-rule confusion matrix and metrics.
     Test(commands::test::TestArgs),
+    /// Validate Sigma rules.
+    Validate(commands::validate::ValidateArgs),
+    /// Validate a dataset JSONL file.
+    #[command(subcommand)]
+    Dataset(DatasetCommand),
+    /// Manage regression baselines.
+    #[command(subcommand)]
+    Baseline(BaselineCommand),
 }
 
 fn main() -> ExitCode {
@@ -39,6 +50,14 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Eval(args) => commands::eval::run_eval(args, &config),
         Command::Test(args) => commands::test::run_test(args, &config),
+        Command::Validate(args) => commands::validate::run_validate(args, &config),
+        Command::Dataset(command) => match command {
+            DatasetCommand::Check(args) => commands::dataset::run_dataset_check(args, &config),
+        },
+        Command::Baseline(command) => match command {
+            BaselineCommand::Create(args) => commands::baseline::run_baseline_create(args, &config),
+            BaselineCommand::Check(args) => commands::baseline::run_baseline_check(args, &config),
+        },
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -50,11 +69,12 @@ fn main() -> ExitCode {
 }
 
 fn exit_code(error: &anyhow::Error) -> u8 {
-    // `downcast_ref` inspeciona apenas o erro raiz; as funções de comando não
-    // usam `.context()`, então o tipo concreto chega intacto.
-    if error.downcast_ref::<SigmaAdapterError>().is_some()
+    if error.downcast_ref::<commands::GatesFailed>().is_some() {
+        1
+    } else if error.downcast_ref::<SigmaAdapterError>().is_some()
         || error.downcast_ref::<DatasetError>().is_some()
         || error.downcast_ref::<commands::InvalidInputs>().is_some()
+        || error.downcast_ref::<commands::BaselineMismatch>().is_some()
         || error.downcast_ref::<std::io::Error>().is_some()
         || error.downcast_ref::<serde_json::Error>().is_some()
     {
