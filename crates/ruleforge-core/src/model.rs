@@ -155,7 +155,7 @@ pub struct Expectation {
 }
 
 /// Motivo pelo qual um par não tem expectativa utilizável em métricas futuras.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ExclusionReason {
     /// Não há entrada para a regra no evento.
     NoExpectation,
