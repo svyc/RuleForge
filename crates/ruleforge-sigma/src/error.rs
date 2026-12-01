@@ -24,13 +24,10 @@ pub enum SigmaAdapterError {
     Compile {
         /// Referência da regra que falhou.
         rule: String,
-        /// Causa do motor.
+        /// Causa do motor, apagada do tipo público do RSigma.
         #[source]
-        source: rsigma_eval::EvalError,
+        source: Box<dyn std::error::Error + Send + Sync>,
     },
-    /// Uma referência esperada não foi produzida pelo motor.
-    #[error("engine returned a result without a rule reference: {0}")]
-    UnidentifiedRule(String),
 }
 
 /// Código estável de um diagnóstico de regra.
@@ -46,12 +43,19 @@ pub enum RuleDiagnosticCode {
     RuleTooLarge,
     /// A regra não tem título utilizável.
     MissingTitle,
+    /// Aviso do parser: documento mantido com um valor inválido ignorado.
+    ParserWarning,
     /// Regra de correlação: parseada, mas não avaliada no MVP.
     CorrelationNotEvaluated,
+    /// Regra de filtro: parseada, mas não aplicada no MVP.
+    FilterNotEvaluated,
 }
 
 impl RuleDiagnosticCode {
     /// Retorna o código documentado, independente da mensagem.
+    ///
+    /// Os códigos `RF-RU-*` são erros; os nomes sem prefixo (`*_not_evaluated`)
+    /// são avisos informativos de construções não avaliadas no MVP.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::DuplicateId => "RF-RU-001",
@@ -59,7 +63,9 @@ impl RuleDiagnosticCode {
             Self::Placeholder => "RF-RU-003",
             Self::RuleTooLarge => "RF-RU-005",
             Self::MissingTitle => "RF-RU-010",
+            Self::ParserWarning => "RF-RU-011",
             Self::CorrelationNotEvaluated => "correlation_not_evaluated",
+            Self::FilterNotEvaluated => "filter_not_evaluated",
         }
     }
 }

@@ -248,3 +248,42 @@ fn multiple_distinct_rules_are_all_evaluated() {
             .all(|outcome| matches!(outcome.outcome, Outcome::NoMatch))
     );
 }
+
+#[test]
+fn filter_rules_are_parsed_but_not_applied() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("with_filter.yml");
+    fs::write(
+        &path,
+        "title: Base\nid: 11111111-1111-4111-8111-111111111111\nlogsource:\n  category: test\ndetection:\n  s:\n    f: v\n  condition: s\n---\ntitle: My Filter\nlogsource:\n  category: test\nfilter:\n  rules:\n    - 11111111-1111-4111-8111-111111111111\n  sel:\n    User: svc_account\n  condition: not sel\n",
+    )
+    .unwrap();
+    let load = load_rules(&path, &RuleLimits::default()).unwrap();
+    assert_eq!(load.rules().count(), 1);
+    assert!(
+        load.diagnostics()
+            .iter()
+            .any(|d| d.code == RuleDiagnosticCode::FilterNotEvaluated)
+    );
+    // O filtro não é aplicado; a regra base continua avaliável.
+    let engine = RsigmaEngine::build(&load).unwrap();
+    assert_eq!(engine.rules().len(), 1);
+}
+
+#[test]
+fn parser_warnings_are_surfaced_as_non_fatal_diagnostics() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("warn.yml");
+    fs::write(
+        &path,
+        "title: W\nid: 44444444-4444-4444-8444-444444444444\nstatus: unknown\nlogsource:\n  category: test\ndetection:\n  s:\n    f: v\n  condition: s\n",
+    )
+    .unwrap();
+    let load = load_rules(&path, &RuleLimits::default()).unwrap();
+    assert_eq!(load.rules().count(), 1);
+    assert!(
+        load.diagnostics()
+            .iter()
+            .any(|d| d.code == RuleDiagnosticCode::ParserWarning)
+    );
+}

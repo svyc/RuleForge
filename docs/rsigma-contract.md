@@ -20,12 +20,13 @@ O RuleForge usa o RSigma como biblioteca, pinado em `rsigma-parser = "=0.28.0"` 
 ## Adapter RuleForge
 
 - `load_rules`/`load_rules_from_paths` descobrem e validam as regras, devolvendo um `RuleLoad` com `SigmaRuleRef` (por regra de detecção), `diagnostics` e `correlation_count`.
-- Diagnósticos estáveis: `RF-RU-001` (`id` duplicado), `RF-RU-002` (erro de parse/validação), `RF-RU-003` (placeholder `%…%`), `RF-RU-005` (arquivo acima do limite) e `correlation_not_evaluated`. Regras sem `id` ganham o slug do arquivo como `rule_ref` e o motor devolve essa referência em `rule_id`.
+- Diagnósticos estáveis: `RF-RU-001` (`id` duplicado), `RF-RU-002` (erro de parse/validação), `RF-RU-003` (placeholder `%…%`), `RF-RU-005` (arquivo acima do limite), `RF-RU-011` (aviso do parser) e `correlation_not_evaluated`/`filter_not_evaluated`. Regras sem `id` ganham o slug do arquivo como `rule_ref` e o motor devolve essa referência em `rule_id`.
 - `RsigmaEngine::build` compila as regras e `evaluate` normaliza para `EvaluationOutcome { rule_ref, event_id, outcome }`, com `Outcome::{Match { evidence }, NoMatch, EvaluationError}`. O `EvaluationError` fica reservado para as fases seguintes.
 - `rule_hash` é o BLAKE3 dos bytes originais do arquivo da regra; `ENGINE_VERSION` é `"rsigma 0.28.0"`.
 
 ## Limitações
 
 - Regras de correlação são parseadas mas **não avaliadas** no MVP (diagnóstico `correlation_not_evaluated`).
-- Placeholders `%…%` são rejeitados com `RF-RU-003` (sem pipelines no MVP).
+- Regras de filtro são parseadas mas **não aplicadas** no MVP (diagnóstico `filter_not_evaluated`); o engine de detecção não injeta exclusões de filtro.
+- Placeholders `%…%` são rejeitados com `RF-RU-003` (sem pipelines no MVP). A detecção de placeholder é textual sobre o arquivo, não por AST.
 - `chrono` (transitivo do `rsigma-eval`) está marcado como sem manutenção — ver ADR-026.
