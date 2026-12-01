@@ -115,15 +115,20 @@ impl FpReport {
             {
                 let _ = writeln!(
                     output,
-                    "\n| Campo | Valor JSON | FPs | TPs |\n|---|---|---:|---:|"
+                    "\n| Campo | Valor JSON | Origem | FPs | TPs |\n|---|---|---|---:|---:|"
                 );
                 for hit in values {
                     if let Some(value) = &hit.value {
                         let _ = writeln!(
                             output,
-                            "| {} | {} | {} | {} |",
+                            "| {} | {} | {} | {} | {} |",
                             literal(&hit.field),
                             literal(&value.to_string()),
+                            if hit.normalized == Some(true) {
+                                "normalizado pelo motor"
+                            } else {
+                                "evento"
+                            },
                             hit.fp_events,
                             hit.tp_events
                         );
@@ -231,7 +236,9 @@ fn event_list(output: &mut String, label: &str, ids: &[EventId]) {
 fn literal(text: &str) -> String {
     let mut output = String::from("<code>");
     for ch in text.chars() {
-        if ch.is_ascii_punctuation() || ch.is_control() {
+        if ch.is_control() {
+            let _ = write!(output, "&#92;u{:04x}", u32::from(ch));
+        } else if ch.is_ascii_punctuation() {
             let _ = write!(output, "&#{};", u32::from(ch));
         } else {
             output.push(ch);

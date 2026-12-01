@@ -10,11 +10,11 @@ ruleforge fp analyze --rules path/to/reference --dataset path/to/events.jsonl \
   --candidate path/to/candidate --format json > fp-analysis.json
 ```
 
-`--rules` e `--candidate` aceitam arquivo ou diretório local. Ambos devem conter regras de detecção avaliáveis, e a candidata deve preservar o conjunto de `rule_ref`. O RuleForge carrega o dataset uma vez, usa o mesmo motor nas duas avaliações e não altera os insumos. Se a regra exigir correlação, documento Sigma de filtro ou expansão de placeholders, o comando rejeita o conjunto para evitar uma análise parcial apresentada como completa.
+`--rules` e `--candidate` aceitam arquivo ou diretório local. Ambos devem conter regras de detecção avaliáveis, e a candidata deve preservar o conjunto de `rule_ref`. O RuleForge lê o dataset uma vez, agrega os resultados à medida que lê cada evento e usa o mesmo motor nas duas avaliações. Os insumos permanecem intactos. Se a regra exigir correlação, documento Sigma de filtro ou expansão de placeholders, o comando rejeita o conjunto para evitar uma análise parcial apresentada como completa.
 
 O ranking conta o campo uma vez por evento e inclui até 20 itens por regra. A coluna de TPs mostra em quantos alertas esperados a mesma evidência apareceu. Isso ajuda a escolher o que investigar; uma frequência alta não demonstra que excluir aquele campo seja seguro. Um FP sem evidência de campo ainda conta na matriz. Pares sem expectativa conhecida e aplicável não entram no ranking; uma regra sem expectativas úteis aparece com `coverage: "no_expectations"`.
 
-O JSON segue o [contrato v1 do ADR-019](decisions/019-false-positive-analysis.md#contrato-json-para-ci). A saída padrão não contém valores brutos de eventos. `--include-values` revela os valores observados nos matches e destina-se a análise local autorizada. Use referências de regras e IDs de evento sem dados pessoais ao compartilhar artefatos.
+O JSON segue o [contrato v1 do ADR-019](decisions/019-false-positive-analysis.md#contrato-json-para-ci). A saída padrão não contém valores brutos de eventos. `--include-values` revela os valores observados nos matches e destina-se a análise local autorizada. O relatório distingue valores originais verificáveis de representações normalizadas pelo motor; isso não muda o veredito da regra. A memória nessa opção também depende da quantidade de valores distintos. Use referências de regras e IDs de evento sem dados pessoais ao compartilhar artefatos.
 
 ## Uso em CI ou scripts
 

@@ -2,6 +2,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    fmt,
     io::{self, Write},
     path::{Path, PathBuf},
 };
@@ -10,15 +11,17 @@ use anyhow::{Context, Result};
 use clap::{Args, Subcommand, ValueEnum};
 use ruleforge_core::{
     config::Config,
-    dataset::load_dataset,
+    dataset::{DatasetLine, scan_dataset},
     diagnostic::Diagnostic,
-    fp_analysis::{analyze_false_positives, compare_candidate},
+    fp_analysis::{CandidateAccumulator, FalsePositiveAccumulator},
+    model::DatasetEvent,
+    rule::SigmaRuleRef,
 };
 use ruleforge_report::fp::{FpReport, FpRuleReport};
 use ruleforge_sigma::{ENGINE_VERSION, RsigmaEngine, RuleDiagnosticCode, load_rules};
 
 use crate::{
-    commands::{InvalidInputs, pipeline::evaluate_events},
+    commands::InvalidInputs,
     config::{dataset_limits, rule_limits},
 };
 
@@ -55,6 +58,21 @@ enum Format {
     Json,
 }
 
+#[derive(Debug)]
+struct ReportWriteError(io::Error);
+
+impl fmt::Display for ReportWriteError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("could not write false-positive report")
+    }
+}
+
+impl std::error::Error for ReportWriteError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
 /// Analisa um par de conjuntos sobre os mesmos eventos, sem alterar nenhum insumo.
 pub fn run_fp_analyze(args: FpArgs, config: &Config) -> Result<()> {
     let reference = load_engine(&args.rules, config)?;
@@ -66,7 +84,8 @@ pub fn run_fp_analyze(args: FpArgs, config: &Config) -> Result<()> {
     let candidate_rules: BTreeMap<_, _> = candidate
         .iter()
         .flat_map(|engine| engine.rules())
-        .map(|entry| (&entry.rule_ref, entry))
+        .enumerate()
+        .map(|(index, entry)| (&entry.rule_ref, (index, entry)))
         .collect();
     if candidate.is_some() {
         let references: BTreeSet<_> = reference
@@ -80,69 +99,127 @@ pub fn run_fp_analyze(args: FpArgs, config: &Config) -> Result<()> {
         }
     }
 
-    let dataset =
-        load_dataset(&args.dataset, &dataset_limits(&config.limits)).map_err(|error| {
-            print_dataset_diagnostic(&error.diagnostic);
-            InvalidInputs
-        })?;
-    if !dataset.diagnostics.is_empty() {
-        for diagnostic in &dataset.diagnostics {
-            print_dataset_diagnostic(diagnostic);
-        }
+    let mut states: Vec<_> = reference
+        .rules()
+        .iter()
+        .map(|rule| RuleAnalysis {
+            rule,
+            reference: FalsePositiveAccumulator::new(args.include_values),
+            candidate: candidate_rules.get(&rule.rule_ref).map(|&(index, rule)| {
+                CandidateAnalysis {
+                    index,
+                    rule,
+                    impact: CandidateAccumulator::default(),
+                }
+            }),
+        })
+        .collect();
+
+    let mut invalid = false;
+    let mut evaluation_error = None;
+    let summary = scan_dataset(
+        &args.dataset,
+        &dataset_limits(&config.limits),
+        |line| match line {
+            DatasetLine::Event { event, .. } if !invalid && evaluation_error.is_none() => {
+                evaluation_error =
+                    analyze_event(&reference, candidate.as_ref(), &mut states, &event).err();
+            }
+            DatasetLine::Rejected(diagnostic) => {
+                print_dataset_diagnostic(&diagnostic);
+                invalid = true;
+            }
+            DatasetLine::Event { .. } => {}
+        },
+    )
+    .map_err(|error| {
+        print_dataset_diagnostic(&error.diagnostic);
+        InvalidInputs
+    })?;
+    if invalid {
         return Err(InvalidInputs.into());
     }
-
-    let reference_outcomes = evaluate_events(&reference, &dataset.events);
-    let candidate_outcomes = candidate
-        .as_ref()
-        .map(|engine| evaluate_events(engine, &dataset.events));
-    let mut rules = Vec::with_capacity(reference.rules().len());
-    for rule in reference.rules() {
-        let outcomes = reference_outcomes
-            .get(&rule.rule_ref)
-            .context("missing outcomes for reference rule")?;
-        let analysis = analyze_false_positives(
-            &rule.rule_ref,
-            &dataset.events,
-            outcomes,
-            args.include_values,
-        );
-        let impact = match (&candidate_outcomes, analysis.has_expectations()) {
-            (Some(candidate_outcomes), true) => {
-                let candidate_rule = candidate_rules
-                    .get(&rule.rule_ref)
-                    .context("missing candidate rule")?;
-                let after = candidate_outcomes
-                    .get(&rule.rule_ref)
-                    .context("missing outcomes for candidate rule")?;
-                Some((
-                    candidate_rule.rule_hash.to_string(),
-                    compare_candidate(&rule.rule_ref, &dataset.events, outcomes, after),
-                ))
-            }
-            _ => None,
-        };
-        rules.push(FpRuleReport::new(
-            rule.rule_ref.as_str().to_owned(),
-            rule.rule_hash.to_string(),
-            analysis,
-            impact,
-        ));
+    if let Some(error) = evaluation_error {
+        return Err(error);
     }
 
+    let rules = states.into_iter().map(RuleAnalysis::finish).collect();
     let report = FpReport::new(
         env!("CARGO_PKG_VERSION"),
         ENGINE_VERSION,
-        dataset.dataset_hash.to_string(),
-        dataset.events.len(),
+        summary.dataset_hash.to_string(),
+        summary.lines_read,
         rules,
     );
     let mut stdout = io::stdout().lock();
     match args.format {
-        Format::Markdown => stdout.write_all(report.to_markdown().as_bytes())?,
-        Format::Json => writeln!(stdout, "{}", report.to_json()?)?,
+        Format::Markdown => stdout.write_all(report.to_markdown().as_bytes()),
+        Format::Json => writeln!(stdout, "{}", report.to_json()?),
     }
-    stdout.flush()?;
+    .and_then(|()| stdout.flush())
+    .map_err(ReportWriteError)?;
+    Ok(())
+}
+
+struct RuleAnalysis<'a> {
+    rule: &'a SigmaRuleRef,
+    reference: FalsePositiveAccumulator,
+    candidate: Option<CandidateAnalysis<'a>>,
+}
+
+impl RuleAnalysis<'_> {
+    fn finish(self) -> FpRuleReport {
+        let reference = self.reference.finish();
+        let impact = self
+            .candidate
+            .filter(|_| reference.has_expectations())
+            .map(|candidate| {
+                (
+                    candidate.rule.rule_hash.to_string(),
+                    candidate.impact.finish(&reference.matrix),
+                )
+            });
+        FpRuleReport::new(
+            self.rule.rule_ref.as_str().to_owned(),
+            self.rule.rule_hash.to_string(),
+            reference,
+            impact,
+        )
+    }
+}
+
+struct CandidateAnalysis<'a> {
+    index: usize,
+    rule: &'a SigmaRuleRef,
+    impact: CandidateAccumulator,
+}
+
+fn analyze_event(
+    reference: &RsigmaEngine,
+    candidate: Option<&RsigmaEngine>,
+    states: &mut [RuleAnalysis<'_>],
+    event: &DatasetEvent,
+) -> Result<()> {
+    let before = reference.evaluate(event);
+    let after = candidate.map(|engine| engine.evaluate(event));
+    // Os resultados seguem a ordem de `engine.rules()`. As posições da
+    // candidata foram pareadas por referência antes da leitura do dataset.
+    for (state, before) in states.iter_mut().zip(before) {
+        let expectation = event.expectation_for(&state.rule.rule_ref);
+        state.reference.observe(expectation, &before.outcome);
+        if let Some(candidate) = &mut state.candidate {
+            let after = after
+                .as_ref()
+                .and_then(|outcomes| outcomes.get(candidate.index))
+                .context("missing outcome for candidate rule")?;
+            candidate.impact.observe(
+                &event.event_id,
+                expectation,
+                &before.outcome,
+                &after.outcome,
+            );
+        }
+    }
     Ok(())
 }
 

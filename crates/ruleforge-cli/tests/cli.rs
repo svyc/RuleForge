@@ -93,6 +93,46 @@ fn fp_analyze_reexecutes_a_candidate_and_keeps_payloads_out_by_default() {
 }
 
 #[test]
+fn fp_analyze_pairs_rules_by_reference_even_when_file_order_changes() {
+    let dir = tempdir().unwrap();
+    let reference = dir.path().join("reference");
+    let candidate = dir.path().join("candidate");
+    fs::create_dir(&reference).unwrap();
+    fs::create_dir(&candidate).unwrap();
+    let other = "11111111-1111-4111-8111-111111111111";
+    let source = fs::read_to_string(DEMO_RULE).unwrap();
+    let second = source.replace(RULE_ID, other);
+    fs::write(reference.join("a.yml"), &source).unwrap();
+    fs::write(reference.join("b.yml"), &second).unwrap();
+    fs::write(candidate.join("a.yml"), second).unwrap();
+    fs::copy(DEMO_CANDIDATE, candidate.join("b.yml")).unwrap();
+
+    let (stdout, stderr, code) = run(&[
+        "fp",
+        "analyze",
+        "--rules",
+        &reference.to_string_lossy(),
+        "--dataset",
+        DEMO_DATASET,
+        "--candidate",
+        &candidate.to_string_lossy(),
+        "--format",
+        "json",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let rules = report["rules"].as_array().unwrap();
+    assert_eq!(rules.len(), 2);
+    assert_eq!(rules[0]["rule_ref"], other);
+    assert!(rules[0]["candidate"].is_null());
+    assert_eq!(rules[1]["rule_ref"], RULE_ID);
+    assert_eq!(
+        rules[1]["candidate"]["lost_detections"],
+        serde_json::json!(["evt-004"])
+    );
+}
+
+#[test]
 fn fp_analyze_reports_invalid_dataset_positions_without_logging_values() {
     let dir = tempdir().unwrap();
     let data = dir.path().join("invalid.jsonl");
@@ -117,6 +157,82 @@ fn fp_analyze_reports_invalid_dataset_positions_without_logging_values() {
     assert!(
         !stderr.contains("secret_payload") && !stderr.contains("private_marker"),
         "{stderr}"
+    );
+}
+
+#[test]
+fn fp_analyze_keeps_distinct_large_integers_in_opt_in_evidence() {
+    let dir = tempdir().unwrap();
+    let rule = dir.path().join("integer.yml");
+    let dataset = dir.path().join("synthetic.jsonl");
+    fs::write(&rule, format!(
+        "title: Counter\nid: {RULE_ID}\nlogsource:\n  category: test\ndetection:\n  selection:\n    Counter|exists: true\n  condition: selection\n"
+    )).unwrap();
+    let samples = [9_223_372_036_854_775_808_u64, 9_223_372_036_854_775_809];
+    let data = samples
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            serde_json::json!({
+                "schema_version": 1,
+                "event_id": format!("count-{index}"),
+                "event": {"Counter": value},
+                "labels": {"classification": "benign"},
+                "expectations": [{"rule_ref": RULE_ID, "applicable": true, "expected": "no_match"}]
+            })
+            .to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(&dataset, data).unwrap();
+    let (stdout, stderr, code) = run(&[
+        "fp",
+        "analyze",
+        "--rules",
+        &rule.to_string_lossy(),
+        "--dataset",
+        &dataset.to_string_lossy(),
+        "--format",
+        "json",
+        "--include-values",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let values = report["rules"][0]["values"].as_array().unwrap();
+    assert_eq!(values.len(), 2, "{values:?}");
+    for (row, value) in values.iter().zip(samples) {
+        assert_eq!(row["value"].as_u64(), Some(value));
+        assert_eq!(row["fp_events"], 1);
+        assert_eq!(row["normalized"], false);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn fp_analyze_reports_output_failure_as_internal_error() {
+    let full = fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    let result = Command::new(bin())
+        .args([
+            "fp",
+            "analyze",
+            "--rules",
+            DEMO_RULE,
+            "--dataset",
+            DEMO_DATASET,
+            "--format",
+            "json",
+        ])
+        .stdout(full)
+        .output()
+        .unwrap();
+    assert_eq!(
+        result.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
     );
 }
 
