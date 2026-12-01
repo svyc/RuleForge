@@ -6,7 +6,7 @@ pub mod terminal;
 
 pub use json::{ReportError, to_json};
 pub use model::{
-    CreatedAt, DatasetInfo, MatrixReport, Metric, MetricsReport, Report, RuleReport,
-    REPORT_SCHEMA_VERSION,
+    CreatedAt, DatasetInfo, MatrixReport, Metric, MetricsReport, REPORT_SCHEMA_VERSION, Report,
+    RuleReport,
 };
 pub use terminal::to_terminal;

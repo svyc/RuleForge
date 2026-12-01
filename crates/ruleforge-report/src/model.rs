@@ -2,9 +2,7 @@
 
 use std::{collections::BTreeMap, time::SystemTime};
 
-use ruleforge_core::{
-    metrics::{ConfusionMatrix, MetricValue, accuracy, f1, fpr, precision, recall},
-};
+use ruleforge_core::metrics::{ConfusionMatrix, MetricValue, accuracy, f1, fpr, precision, recall};
 use serde::Serialize;
 
 /// Versão do schema do relatório.

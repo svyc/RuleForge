@@ -6,12 +6,9 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-use ruleforge_core::{
-    metrics::ConfusionMatrix,
-    model::ExclusionReason,
-};
+use ruleforge_core::{metrics::ConfusionMatrix, model::ExclusionReason};
 use ruleforge_report::{
-    CreatedAt, DatasetInfo, MatrixReport, MetricsReport, Report, RuleReport, REPORT_SCHEMA_VERSION,
+    CreatedAt, DatasetInfo, MatrixReport, MetricsReport, REPORT_SCHEMA_VERSION, Report, RuleReport,
     to_json, to_terminal,
 };
 
@@ -32,8 +29,8 @@ fn build_report() -> Report {
         created_at: CreatedAt::from_system_time(UNIX_EPOCH + Duration::from_secs(1_796_032_800)),
         dataset: DatasetInfo {
             path: "docs/examples/datasets/process_creation_demo.jsonl".to_owned(),
-            dataset_hash:
-                "e54842820357afb9d3e0eb43064ea36596b4df14b9fc2f51d30cdebb93e5505a".to_owned(),
+            dataset_hash: "e54842820357afb9d3e0eb43064ea36596b4df14b9fc2f51d30cdebb93e5505a"
+                .to_owned(),
             event_count: 10,
         },
         rules: vec![RuleReport {
@@ -71,9 +68,15 @@ fn report_json_is_stable() {
 #[test]
 fn terminal_summary_lists_each_rule() {
     let text = to_terminal(&build_report());
-    assert!(text.contains("49e1f2c3-8a9b-4c1d-9e2f-0123456789ab"), "text: {text}");
+    assert!(
+        text.contains("49e1f2c3-8a9b-4c1d-9e2f-0123456789ab"),
+        "text: {text}"
+    );
     assert!(text.contains("TP=5 FP=2 TN=2 FN=0"), "text: {text}");
-    assert!(text.contains("precision=0.7142857142857143"), "text: {text}");
+    assert!(
+        text.contains("precision=0.7142857142857143"),
+        "text: {text}"
+    );
 }
 
 // Gera o golden `report_v1.json` quando executado manualmente com
