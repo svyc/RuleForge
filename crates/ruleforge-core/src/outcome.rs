@@ -39,6 +39,17 @@ pub enum Outcome {
     },
 }
 
+impl Outcome {
+    /// Nome estável do outcome (para baseline e relatórios).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Outcome::Match { .. } => "match",
+            Outcome::NoMatch => "no_match",
+            Outcome::EvaluationError { .. } => "evaluation_error",
+        }
+    }
+}
+
 /// Outcome de um par específico `(rule_ref, event_id)`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvaluationOutcome {
