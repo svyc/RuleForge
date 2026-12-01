@@ -19,12 +19,15 @@ struct Cli {
 enum Command {
     /// Evaluate rules against a dataset.
     Eval(commands::eval::EvalArgs),
+    /// Evaluate and report per-rule confusion matrix and metrics.
+    Test(commands::test::TestArgs),
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Eval(args) => commands::eval::run_eval(args),
+        Command::Test(args) => commands::test::run_test(args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -41,9 +44,7 @@ fn exit_code(error: &anyhow::Error) -> u8 {
     // em Fase 4+ quebraria este downcast — reavaliar ao refatorar.
     if error.downcast_ref::<SigmaAdapterError>().is_some()
         || error.downcast_ref::<DatasetError>().is_some()
-        || error
-            .downcast_ref::<commands::eval::InvalidInputs>()
-            .is_some()
+        || error.downcast_ref::<commands::InvalidInputs>().is_some()
     {
         2
     } else {
