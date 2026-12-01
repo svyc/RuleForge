@@ -212,7 +212,12 @@ mod tests {
             ExclusionReason::NotApplicable,
             ExclusionReason::ExpectedUnknown,
         ] {
-            for outcome in [None, Some(outcome_matched()), Some(Outcome::NoMatch), Some(outcome_error())] {
+            for outcome in [
+                None,
+                Some(outcome_matched()),
+                Some(Outcome::NoMatch),
+                Some(outcome_error()),
+            ] {
                 let cell = classify(PairExpectation::Excluded(reason), outcome.as_ref());
                 assert_eq!(cell, Cell::Excluded(reason));
             }
