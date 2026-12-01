@@ -36,6 +36,9 @@ fn main() -> ExitCode {
 }
 
 fn exit_code(error: &anyhow::Error) -> u8 {
+    // `downcast_ref` inspeciona apenas o erro raiz; `run_eval` não usa
+    // `.context()`, então o tipo concreto chega intacto. Adicionar `.context()`
+    // em Fase 4+ quebraria este downcast — reavaliar ao refatorar.
     if error.downcast_ref::<SigmaAdapterError>().is_some()
         || error.downcast_ref::<DatasetError>().is_some()
         || error
@@ -44,6 +47,7 @@ fn exit_code(error: &anyhow::Error) -> u8 {
     {
         2
     } else {
+        // Erro interno inesperado; sem produtor na Fase 3.
         3
     }
 }
