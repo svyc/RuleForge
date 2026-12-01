@@ -10,7 +10,7 @@ use ruleforge_core::{
     dataset::{DatasetLoadResult, load_dataset},
     diagnostic::DiagnosticCode,
     metrics::compute_confusion_matrix,
-    model::{EventId, RuleRef},
+    model::{DatasetEvent, EventId, RuleRef},
     outcome::Outcome,
     regression::{RegressionOutcome, compare_baseline},
 };
@@ -86,16 +86,7 @@ pub fn evaluate(rules: &Path, dataset: &Path, config: &Config) -> Result<Evaluat
         }
     }
 
-    let mut outcomes_by_rule = BTreeMap::new();
-    for event in &dataset.events {
-        for outcome in engine.evaluate(event) {
-            outcomes_by_rule
-                .entry(outcome.rule_ref.clone())
-                .or_insert_with(BTreeMap::new)
-                .insert(event.event_id.clone(), outcome.outcome);
-        }
-    }
-
+    let outcomes_by_rule = evaluate_events(&engine, &dataset.events);
     Ok(Evaluation {
         load,
         engine,
@@ -103,6 +94,22 @@ pub fn evaluate(rules: &Path, dataset: &Path, config: &Config) -> Result<Evaluat
         outcomes_by_rule,
         has_errors,
     })
+}
+
+pub(super) fn evaluate_events(
+    engine: &RsigmaEngine,
+    events: &[DatasetEvent],
+) -> BTreeMap<RuleRef, BTreeMap<EventId, Outcome>> {
+    let mut outcomes_by_rule = BTreeMap::<_, BTreeMap<_, _>>::new();
+    for event in events {
+        for outcome in engine.evaluate(event) {
+            outcomes_by_rule
+                .entry(outcome.rule_ref)
+                .or_default()
+                .insert(outcome.event_id, outcome.outcome);
+        }
+    }
+    outcomes_by_rule
 }
 
 /// Compara a avaliação contra uma baseline (nada é comparado se o dataset mudou).

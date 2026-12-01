@@ -35,6 +35,159 @@ const DEMO_DATASET: &str = concat!(
     "/../../docs/examples/datasets/process_creation_demo.jsonl"
 );
 
+const DEMO_CANDIDATE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/examples/rules/whoami_v2.yml"
+);
+
+#[test]
+fn fp_analyze_reexecutes_a_candidate_and_keeps_payloads_out_by_default() {
+    let dir = tempdir().unwrap();
+    let reference = dir.path().join("reference.yml");
+    let candidate = dir.path().join("candidate.yml");
+    let reference_bytes = fs::read(DEMO_RULE).unwrap();
+    let candidate_bytes = fs::read(DEMO_CANDIDATE).unwrap();
+    fs::write(&reference, &reference_bytes).unwrap();
+    fs::write(&candidate, &candidate_bytes).unwrap();
+    let (stdout, stderr, code) = run(&[
+        "fp",
+        "analyze",
+        "--rules",
+        &reference.to_string_lossy(),
+        "--dataset",
+        DEMO_DATASET,
+        "--candidate",
+        &candidate.to_string_lossy(),
+        "--format",
+        "json",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let rule = &report["rules"][0];
+    assert_eq!(report["schema_version"], 1);
+    assert_eq!(report["engine_version"], "rsigma 0.28.0");
+    assert_eq!(rule["coverage"], "measured");
+    assert_eq!(rule["matrix"]["fp"], 2);
+    assert_eq!(
+        rule["fields"],
+        serde_json::json!([{"field": "CommandLine", "fp_events": 2, "tp_events": 5}])
+    );
+    assert!(rule.get("values").is_none());
+    assert!(!stdout.contains("healthcheck.cmd"));
+    assert_eq!(rule["candidate"]["matrix"]["fn"], 1);
+    assert_ne!(rule["rule_hash"], rule["candidate"]["rule_hash"]);
+    assert_eq!(
+        rule["candidate"]["delta"],
+        serde_json::json!({"tp": -1, "fp": -1, "tn": 1, "fn": 1})
+    );
+    assert_eq!(
+        rule["candidate"]["lost_detections"],
+        serde_json::json!(["evt-004"])
+    );
+    assert_eq!(
+        rule["candidate"]["removed_false_positives"],
+        serde_json::json!(["evt-007"])
+    );
+    assert_eq!(fs::read(reference).unwrap(), reference_bytes);
+    assert_eq!(fs::read(candidate).unwrap(), candidate_bytes);
+}
+
+#[test]
+fn fp_analyze_reports_invalid_dataset_positions_without_logging_values() {
+    let dir = tempdir().unwrap();
+    let data = dir.path().join("invalid.jsonl");
+    fs::write(
+        &data,
+        r#"{"schema_version":1,"event_id":"e","event":{"CommandLine":"secret_payload"},"labels":{"classification":"private_marker"}}"#,
+    ).unwrap();
+    let (stdout, stderr, code) = run(&[
+        "fp",
+        "analyze",
+        "--rules",
+        DEMO_RULE,
+        "--dataset",
+        &data.to_string_lossy(),
+        "--format",
+        "json",
+    ]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stdout.is_empty(), "{stdout}");
+    assert!(stderr.contains("RF-DS-003"), "{stderr}");
+    assert!(stderr.contains("invalid.jsonl\":1"), "{stderr}");
+    assert!(
+        !stderr.contains("secret_payload") && !stderr.contains("private_marker"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn fp_analyze_distinguishes_no_coverage_from_no_false_positives() {
+    let dir = tempdir().unwrap();
+    let data = dir.path().join("unlabeled.jsonl");
+    fs::write(&data, r#"{"schema_version":1,"event_id":"e","event":{"CommandLine":"whoami"},"labels":{"classification":"benign"}}"#).unwrap();
+    let (stdout, stderr, code) = run(&[
+        "fp",
+        "analyze",
+        "--rules",
+        DEMO_RULE,
+        "--dataset",
+        &data.to_string_lossy(),
+        "--candidate",
+        DEMO_CANDIDATE,
+        "--format",
+        "json",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["rules"][0]["coverage"], "no_expectations");
+    assert!(report["rules"][0]["candidate"].is_null());
+
+    let (stdout, stderr, code) = run(&[
+        "fp",
+        "analyze",
+        "--rules",
+        DEMO_RULE,
+        "--dataset",
+        DEMO_DATASET,
+        "--include-values",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(stdout.contains("healthcheck"), "{stdout}");
+}
+
+#[test]
+fn fp_analyze_rejects_unverified_rule_sets_without_leaking_parser_input() {
+    let dir = tempdir().unwrap();
+    let other = dir.path().join("other.yml");
+    let source = fs::read_to_string(DEMO_RULE).unwrap();
+    let unsupported = format!(
+        "{source}\n---\ntitle: Filter\nlogsource:\n  category: process_creation\nfilter:\n  rules: [{RULE_ID}]\n  sel:\n    User: example\n  condition: not sel\n"
+    );
+    for (content, reference, expected) in [
+        (
+            source.replace(RULE_ID, "11111111-1111-4111-8111-111111111111"),
+            false,
+            "same rule references",
+        ),
+        ("title: [private_marker\n".to_owned(), true, "RF-RU-002"),
+        (unsupported, true, "filter_not_evaluated"),
+    ] {
+        fs::write(&other, content).unwrap();
+        let path = other.to_string_lossy();
+        let mut args = vec!["fp", "analyze", "--dataset", DEMO_DATASET, "--rules"];
+        if reference {
+            args.push(&path);
+        } else {
+            args.extend([DEMO_RULE, "--candidate", &path]);
+        }
+        let (stdout, stderr, code) = run(&args);
+        assert_eq!(code, 2, "{stderr}");
+        assert!(stdout.is_empty(), "{stdout}");
+        assert!(stderr.contains(expected), "{stderr}");
+        assert!(!stderr.contains("private_marker"), "{stderr}");
+    }
+}
+
 fn create_demo_baseline(path: &Path) {
     let (_, stderr, code) = run(&[
         "baseline",

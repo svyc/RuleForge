@@ -11,6 +11,7 @@ mod config;
 
 use commands::baseline::BaselineCommand;
 use commands::dataset::DatasetCommand;
+use commands::fp::FpCommand;
 
 #[derive(Debug, Parser)]
 #[command(name = "ruleforge", version, about = "Detection QA for Sigma rules")]
@@ -36,6 +37,9 @@ enum Command {
     /// Manage regression baselines.
     #[command(subcommand)]
     Baseline(BaselineCommand),
+    /// Analyze false positives and measure a candidate rule set.
+    #[command(subcommand)]
+    Fp(FpCommand),
 }
 
 fn main() -> ExitCode {
@@ -58,6 +62,7 @@ fn main() -> ExitCode {
             BaselineCommand::Create(args) => commands::baseline::run_baseline_create(args, &config),
             BaselineCommand::Check(args) => commands::baseline::run_baseline_check(args, &config),
         },
+        Command::Fp(FpCommand::Analyze(args)) => commands::fp::run_fp_analyze(args, &config),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
