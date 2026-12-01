@@ -47,11 +47,11 @@ Cada tag `vX.Y.Z` publica:
 Baixe os arquivos na página da [release correspondente](https://github.com/svyc/RuleForge/releases). Linux:
 
 ```sh
-VERSION=1.1.1
+VERSION=1.1.2
 BASE="https://github.com/svyc/RuleForge/releases/download/v${VERSION}"
 curl -LO "${BASE}/ruleforge-${VERSION}-x86_64-linux.tar.gz"
 curl -LO "${BASE}/SHA256SUMS.txt"
-sha256sum -c SHA256SUMS.txt
+sha256sum --ignore-missing -c SHA256SUMS.txt
 tar -xzf "ruleforge-${VERSION}-x86_64-linux.tar.gz"
 mkdir -p ~/.local/bin
 cp "ruleforge-${VERSION}-x86_64-linux/ruleforge" ~/.local/bin/ruleforge
@@ -62,7 +62,7 @@ chmod +x ~/.local/bin/ruleforge
 Windows PowerShell:
 
 ```powershell
-$Version = "1.1.1"
+$Version = "1.1.2"
 $Base = "https://github.com/svyc/RuleForge/releases/download/v$Version"
 Invoke-WebRequest "$Base/ruleforge-$Version-x86_64-windows.zip" -OutFile "ruleforge-$Version-x86_64-windows.zip"
 Invoke-WebRequest "$Base/SHA256SUMS.txt" -OutFile SHA256SUMS.txt
