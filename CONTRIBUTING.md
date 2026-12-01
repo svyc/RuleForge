@@ -20,7 +20,7 @@ O workspace exige Rust 1.97.1 e usa Edition 2024.
 
 ## Fluxo esperado
 
-1. Crie uma branch a partir de `develop`.
+1. Fork o repositório público e crie uma branch a partir da branch atual de desenvolvimento. No clone local use `develop` se ela estiver presente no seu fork; caso não exista, use `main` e baseie o PR nele.
 2. Escreva o teste que reproduz o comportamento antes da correção/feature.
 3. Faça a menor mudança possível.
 4. Rode todas as verificações da raiz:
