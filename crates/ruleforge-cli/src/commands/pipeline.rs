@@ -22,6 +22,8 @@ use ruleforge_sigma::{ENGINE_VERSION, RsigmaEngine, RuleLoad, load_rules};
 
 use crate::config::{dataset_limits, rule_limits};
 
+use super::InvalidBaseline;
+
 /// Resultado de carregar as regras, o dataset e avaliar todos os pares.
 pub struct Evaluation {
     /// Regras carregadas.
@@ -38,8 +40,6 @@ pub struct Evaluation {
 
 /// Comparação contra uma baseline.
 pub struct BaselineComparison {
-    /// Verdadeiro quando o `dataset_hash` atual bate com o da baseline.
-    pub verified: bool,
     /// Instante de criação da baseline.
     pub created_at: String,
     /// `dataset_hash` da baseline.
@@ -110,46 +110,49 @@ pub fn compare(
     evaluation: &Evaluation,
     baseline: &Baseline,
     config: &Config,
-) -> BaselineComparison {
+) -> Result<BaselineComparison, InvalidBaseline> {
     let current_hash = evaluation.dataset.dataset_hash.to_string();
-    let verified = current_hash == baseline.dataset.dataset_hash;
-    let mut outcomes = BTreeMap::new();
-    if verified {
-        for rule in evaluation.engine.rules() {
-            let Some(baseline_rule) = baseline
-                .rules
-                .iter()
-                .find(|entry| entry.rule_ref == rule.rule_ref.as_str())
-            else {
-                continue;
-            };
-            let current_outcomes = evaluation
-                .outcomes_by_rule
-                .get(&rule.rule_ref)
-                .cloned()
-                .unwrap_or_default();
-            let current_matrix = compute_confusion_matrix(
-                &rule.rule_ref,
-                &evaluation.dataset.events,
-                &current_outcomes,
-            );
-            let outcome = compare_baseline(
-                &rule.rule_ref,
-                baseline_rule,
-                &evaluation.dataset.events,
-                &current_outcomes,
-                &config.gates,
-                &current_matrix,
-            );
-            outcomes.insert(rule.rule_ref.as_str().to_owned(), outcome);
-        }
+    if current_hash != baseline.dataset.dataset_hash {
+        return Err(InvalidBaseline::DatasetChanged);
     }
-    BaselineComparison {
-        verified,
+
+    let mut outcomes = BTreeMap::new();
+    for rule in evaluation.engine.rules() {
+        let Some(baseline_rule) = baseline
+            .rules
+            .iter()
+            .find(|entry| entry.rule_ref == rule.rule_ref.as_str())
+        else {
+            continue;
+        };
+        let current_outcomes = evaluation
+            .outcomes_by_rule
+            .get(&rule.rule_ref)
+            .cloned()
+            .unwrap_or_default();
+        let current_matrix = compute_confusion_matrix(
+            &rule.rule_ref,
+            &evaluation.dataset.events,
+            &current_outcomes,
+        );
+        let outcome = compare_baseline(
+            &rule.rule_ref,
+            baseline_rule,
+            &evaluation.dataset.events,
+            &current_outcomes,
+            &config.gates,
+            &current_matrix,
+        );
+        outcomes.insert(rule.rule_ref.as_str().to_owned(), outcome);
+    }
+    if outcomes.is_empty() {
+        return Err(InvalidBaseline::NoCommonRules);
+    }
+    Ok(BaselineComparison {
         created_at: baseline.created_at.clone(),
         dataset_hash: baseline.dataset.dataset_hash.clone(),
         outcomes,
-    }
+    })
 }
 
 /// Monta o relatório a partir da avaliação e, opcionalmente, da comparação.
@@ -204,7 +207,7 @@ pub fn build_report(evaluation: &Evaluation, comparison: Option<&BaselineCompari
         baseline: comparison.map(|comparison| BaselineSummary {
             created_at: comparison.created_at.clone(),
             dataset_hash: comparison.dataset_hash.clone(),
-            verified: comparison.verified,
+            verified: true,
         }),
         dataset_errors: evaluation
             .dataset

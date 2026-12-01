@@ -248,7 +248,10 @@ fn recall_gate(metric_deltas: &[MetricDelta], threshold_pct: Option<f64>) -> Gat
         return GateVerdict::Pass;
     };
     let drop_pct = (recall.before - recall.after) * 100.0;
-    if drop_pct > threshold {
+    // Recall está no intervalo [0, 1]; tolera apenas o arredondamento de f64
+    // na subtração e na conversão para pontos percentuais.
+    const ROUNDING_TOLERANCE_PCT: f64 = 200.0 * f64::EPSILON;
+    if drop_pct - threshold > ROUNDING_TOLERANCE_PCT {
         GateVerdict::Fail
     } else {
         GateVerdict::Pass
@@ -307,6 +310,12 @@ mod tests {
         assert_eq!(recall_gate(&[drop], None), GateVerdict::Pass);
         assert_eq!(recall_gate(&[drop], Some(25.0)), GateVerdict::Pass);
         assert_eq!(recall_gate(&[drop], Some(19.9)), GateVerdict::Fail);
+        let thirty_points = MetricDelta {
+            name: "recall",
+            before: 1.0,
+            after: 0.7,
+        };
+        assert_eq!(recall_gate(&[thirty_points], Some(30.0)), GateVerdict::Pass);
         // Sem delta de recall, não reprova.
         assert_eq!(recall_gate(&[], Some(1.0)), GateVerdict::Pass);
     }
