@@ -246,3 +246,58 @@ fn a_missing_dataset_exits_two() {
     ]);
     assert_eq!(code, 2);
 }
+
+#[test]
+fn test_writes_canonical_report() {
+    let dir = tempdir().unwrap();
+    let rules = examples()
+        .join("../../docs/examples/rules/whoami_v1.yml")
+        .to_string_lossy()
+        .to_string();
+    let dataset = examples()
+        .join("../../docs/examples/datasets/process_creation_demo.jsonl")
+        .to_string_lossy()
+        .to_string();
+    let (stdout, stderr, code) = run(&[
+        "test",
+        "--rules",
+        &rules,
+        "--dataset",
+        &dataset,
+        "--report-dir",
+        dir.path().to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains(RULE_ID), "stdout: {stdout}");
+
+    let report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.path().join("report.json")).unwrap()).unwrap();
+    assert_eq!(report["schema_version"].as_u64(), Some(1));
+    let rule = &report["rules"][0];
+    assert_eq!(rule["rule_ref"].as_str(), Some(RULE_ID));
+    assert_eq!(rule["matrix"]["tp"].as_u64(), Some(5));
+    assert_eq!(rule["matrix"]["fp"].as_u64(), Some(2));
+    assert_eq!(rule["matrix"]["tn"].as_u64(), Some(2));
+    assert_eq!(rule["matrix"]["fn"].as_u64(), Some(0));
+    assert_eq!(
+        rule["metrics"]["precision"]["value"].as_f64(),
+        Some(0.7142857142857143)
+    );
+}
+
+#[test]
+fn test_reports_invalid_inputs() {
+    let dir = tempdir().unwrap();
+    let dataset = examples()
+        .join("../../docs/examples/datasets/process_creation_demo.jsonl")
+        .to_string_lossy()
+        .to_string();
+    let (_stdout, _stderr, code) = run(&[
+        "test",
+        "--rules",
+        dir.path().join("missing.yml").to_str().unwrap(),
+        "--dataset",
+        &dataset,
+    ]);
+    assert_eq!(code, 2);
+}
