@@ -47,9 +47,14 @@ Cada tag `vX.Y.Z` publica:
 Baixe os arquivos na página da [release correspondente](https://github.com/svyc/RuleForge/releases). Linux:
 
 ```sh
+VERSION=1.1.1
+BASE="https://github.com/svyc/RuleForge/releases/download/v${VERSION}"
+curl -LO "${BASE}/ruleforge-${VERSION}-x86_64-linux.tar.gz"
+curl -LO "${BASE}/SHA256SUMS.txt"
 sha256sum -c SHA256SUMS.txt
+tar -xzf "ruleforge-${VERSION}-x86_64-linux.tar.gz"
 mkdir -p ~/.local/bin
-cp ruleforge ~/.local/bin/ruleforge
+cp "ruleforge-${VERSION}-x86_64-linux/ruleforge" ~/.local/bin/ruleforge
 chmod +x ~/.local/bin/ruleforge
 ~/.local/bin/ruleforge --version
 ```
@@ -57,12 +62,16 @@ chmod +x ~/.local/bin/ruleforge
 Windows PowerShell:
 
 ```powershell
-Expand-Archive -Path .\ruleforge-<versao>-x86_64-windows.zip -DestinationPath .\ruleforge
-Get-FileHash .\ruleforge\ruleforge.exe -Algorithm SHA256
+$Version = "1.1.1"
+$Base = "https://github.com/svyc/RuleForge/releases/download/v$Version"
+Invoke-WebRequest "$Base/ruleforge-$Version-x86_64-windows.zip" -OutFile "ruleforge-$Version-x86_64-windows.zip"
+Invoke-WebRequest "$Base/SHA256SUMS.txt" -OutFile SHA256SUMS.txt
+Get-FileHash ".\ruleforge-$Version-x86_64-windows.zip" -Algorithm SHA256
+Expand-Archive -Path ".\ruleforge-$Version-x86_64-windows.zip" -DestinationPath .\ruleforge
 .\ruleforge\ruleforge.exe --version
 ```
 
-Se o SmartScreen bloquear o arquivo, não execute uma variante alterada sem verificar o checksum publicado. Os binários não exigem Rust instalado.
+Compare o hash exibido com a linha do arquivo em `SHA256SUMS.txt`. Se o SmartScreen bloquear o arquivo, não execute uma variante alterada sem verificar o checksum publicado. Os binários não exigem Rust instalado.
 
 ### Compilar do código-fonte
 
