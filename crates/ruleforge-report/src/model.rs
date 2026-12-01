@@ -8,26 +8,28 @@ use serde::Serialize;
 /// Versão do schema do relatório.
 pub const REPORT_SCHEMA_VERSION: u64 = 1;
 
-/// Timestamp determinístico de criação.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct CreatedAt {
-    /// Segundos desde a época Unix.
-    pub secs: u64,
-    /// Nanossegundos do segundo.
-    pub nanos: u32,
-}
+/// Timestamp RFC 3339 (UTC) de criação.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CreatedAt(String);
 
 impl CreatedAt {
-    /// Converte um instante do relógio injetável em timestamp determinístico.
+    /// Converte um instante do relógio injetável em RFC 3339.
     pub fn from_system_time(time: SystemTime) -> Self {
-        let duration = time
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default();
-        Self {
-            secs: duration.as_secs(),
-            nanos: duration.subsec_nanos(),
-        }
+        Self(format_rfc3339(time))
     }
+
+    /// Acessa a representação textual.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Formata um `SystemTime` como RFC 3339 (UTC), com resolução de segundos
+/// quando não há fração.
+pub fn format_rfc3339(time: SystemTime) -> String {
+    jiff::Timestamp::try_from(time)
+        .map(|timestamp| timestamp.to_string())
+        .unwrap_or_else(|_| jiff::Timestamp::UNIX_EPOCH.to_string())
 }
 
 /// Relatório de um run de avaliação.
