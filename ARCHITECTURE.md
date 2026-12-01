@@ -220,6 +220,7 @@ Sem gate declara "a regra nova é melhor": o relatório apresenta o trade-off (d
 ### 4.5 CLI (superfície do MVP)
 
 ```
+ruleforge eval         --rules <dir|file> --dataset <file>   [implementado na Fase 3]
 ruleforge validate      --rules <dir|file> [--json]
 ruleforge dataset check --dataset <dir|file> [--json]
 ruleforge test          --rules <dir|file> --dataset <dir|file> [--baseline <file|dir>] [--report-dir <dir>] [--config <file>] [--strict]
