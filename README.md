@@ -36,7 +36,37 @@ Esse resultado permite uma decisão revisada por humano. A ferramenta não decla
 
 ## Instalação
 
-Requer Rust 1.97.1, selecionado pelo repositório.
+### Binários prontos
+
+Cada tag `vX.Y.Z` publica:
+
+- `ruleforge-{version}-x86_64-linux.tar.gz`;
+- `ruleforge-{version}-x86_64-windows.zip`;
+- `SHA256SUMS.txt` com os hashes dos arquivos.
+
+Baixe os arquivos na página da [release correspondente](https://github.com/svyc/RuleForge/releases). Linux:
+
+```sh
+sha256sum -c SHA256SUMS.txt
+mkdir -p ~/.local/bin
+cp ruleforge ~/.local/bin/ruleforge
+chmod +x ~/.local/bin/ruleforge
+~/.local/bin/ruleforge --version
+```
+
+Windows PowerShell:
+
+```powershell
+Expand-Archive -Path .\ruleforge-<versao>-x86_64-windows.zip -DestinationPath .\ruleforge
+Get-FileHash .\ruleforge\ruleforge.exe -Algorithm SHA256
+.\ruleforge\ruleforge.exe --version
+```
+
+Se o SmartScreen bloquear o arquivo, não execute uma variante alterada sem verificar o checksum publicado. Os binários não exigem Rust instalado.
+
+### Compilar do código-fonte
+
+Requer Rust 1.97.1, selecionado pelo repositório:
 
 ```sh
 rustup show active-toolchain
@@ -44,7 +74,7 @@ cargo build --release --locked -p ruleforge-cli
 ./target/release/ruleforge --help
 ```
 
-O binário fica em `target/release/ruleforge`. No Windows PowerShell, use `target\release\ruleforge.exe`.
+O binário local fica em `target/release/ruleforge`. No Windows PowerShell, use `target\release\ruleforge.exe`.
 
 ## Começar em três minutos
 
@@ -252,13 +282,21 @@ O modelo de integração recomendado é:
 6. tratar código `2` como falha de entrada;
 7. manter a aprovação humana para qualquer mudança de tuning.
 
-O projeto já inclui um smoke test em `.github/workflows/ci.yml`. Para repetir a validação externa com três regras públicas fixadas da SigmaHQ:
+O projeto já inclui um smoke test em `.github/workflows/ci.yml`. Para repetir a validação curta com três regras públicas fixadas da SigmaHQ:
 
 ```sh
 bash scripts/check-sigmahq.sh ./target/release/ruleforge
 ```
 
 Esse teste usa uma revisão fixa e hashes dos arquivos. Ele prova a semântica sobre dados sintéticos; não mede eficácia em produção.
+
+O teste de fogo ampliado baixa até 30 regras públicas de processo do SigmaHQ e avalia um evento sintético benigno:
+
+```sh
+bash scripts/check-sigmahq-fire.sh ./target/release/ruleforge
+```
+
+Ele registra regras carregadas e diagnósticos. Não declara recall, precisão ou cobertura global.
 
 ## Regras de terceiros
 
@@ -299,6 +337,7 @@ Detalhes:
 - [Análise de falsos positivos](docs/fp-analysis.md);
 - [Cenário didático](docs/examples/EXECUTION_EXAMPLE.md);
 - [Estratégia de testes](TESTING_STRATEGY.md);
+- [Teste de fogo com regras SigmaHQ públicas](docs/sigmahq-fire-test.md);
 - [ADR-019](docs/decisions/019-false-positive-analysis.md).
 
 ## Desenvolvimento
