@@ -301,3 +301,143 @@ fn test_reports_invalid_inputs() {
     ]);
     assert_eq!(code, 2);
 }
+
+#[test]
+fn test_with_baseline_reports_regression_and_exits_one() {
+    let dir = tempdir().unwrap();
+    let v1 = examples()
+        .join("../../docs/examples/rules/whoami_v1.yml")
+        .to_string_lossy()
+        .to_string();
+    let v2 = examples()
+        .join("../../docs/examples/rules/whoami_v2.yml")
+        .to_string_lossy()
+        .to_string();
+    let dataset = examples()
+        .join("../../docs/examples/datasets/process_creation_demo.jsonl")
+        .to_string_lossy()
+        .to_string();
+    let baseline = dir.path().join("baseline.json");
+
+    let (_stdout, _stderr, code) = run(&[
+        "baseline",
+        "create",
+        "--rules",
+        &v1,
+        "--dataset",
+        &dataset,
+        "-o",
+        baseline.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0);
+
+    let (stdout, stderr, code) = run(&[
+        "test",
+        "--rules",
+        &v2,
+        "--dataset",
+        &dataset,
+        "--baseline",
+        baseline.to_str().unwrap(),
+        "--report-dir",
+        dir.path().to_str().unwrap(),
+    ]);
+    assert_eq!(code, 1, "stderr: {stderr} stdout: {stdout}");
+    assert!(stdout.contains("detection_lost"), "stdout: {stdout}");
+    assert!(stdout.contains("evt-004"), "stdout: {stdout}");
+    assert!(stdout.contains("noise_removed"), "stdout: {stdout}");
+
+    let report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.path().join("report.json")).unwrap()).unwrap();
+    let deltas = report["rules"][0]["regression"]["deltas"]
+        .as_array()
+        .unwrap();
+    assert_eq!(deltas.len(), 2);
+    assert_eq!(deltas[0]["event_id"], "evt-004");
+    assert_eq!(deltas[0]["kind"], "detection_lost");
+    assert_eq!(deltas[1]["event_id"], "evt-007");
+    assert_eq!(deltas[1]["kind"], "noise_removed");
+    assert_eq!(report["rules"][0]["regression"]["fail_on_new_fn"], "fail");
+    assert!(dir.path().join("report.md").exists());
+}
+
+#[test]
+fn baseline_check_rejects_a_changed_dataset() {
+    let dir = tempdir().unwrap();
+    let v1 = examples()
+        .join("../../docs/examples/rules/whoami_v1.yml")
+        .to_string_lossy()
+        .to_string();
+    let dataset = examples()
+        .join("../../docs/examples/datasets/process_creation_demo.jsonl")
+        .to_string_lossy()
+        .to_string();
+    let baseline = dir.path().join("baseline.json");
+
+    run(&[
+        "baseline",
+        "create",
+        "--rules",
+        &v1,
+        "--dataset",
+        &dataset,
+        "-o",
+        baseline.to_str().unwrap(),
+    ]);
+
+    // Altera o dataset (remove a última linha).
+    let mut lines: Vec<String> = fs::read_to_string(&dataset)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    lines.pop();
+    let changed = dir.path().join("changed.jsonl");
+    fs::write(&changed, lines.join("\n") + "\n").unwrap();
+
+    let (_stdout, stderr, code) = run(&[
+        "baseline",
+        "check",
+        "--rules",
+        &v1,
+        "--dataset",
+        changed.to_str().unwrap(),
+        "--baseline",
+        baseline.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("re-create"), "stderr: {stderr}");
+}
+
+#[test]
+fn validate_and_dataset_check_report_diagnostics() {
+    let dir = tempdir().unwrap();
+    let v1 = examples()
+        .join("../../docs/examples/rules/whoami_v1.yml")
+        .to_string_lossy()
+        .to_string();
+
+    let (_stdout, _stderr, code) = run(&["validate", "--rules", &v1]);
+    assert_eq!(code, 0);
+
+    // Dataset com referência a regra inexistente → aviso RF-DS-010.
+    let orphan = dir.path().join("orphan.jsonl");
+    fs::write(
+        &orphan,
+        "{\"schema_version\":1,\"event_id\":\"e\",\"event\":{\"a\":1},\"labels\":{\"classification\":\"unknown\"},\"expectations\":[{\"rule_ref\":\"ghost_rule\",\"applicable\":true,\"expected\":\"match\"}]}\n",
+    )
+    .unwrap();
+    let (stdout, stderr, code) = run(&[
+        "test",
+        "--rules",
+        &v1,
+        "--dataset",
+        orphan.to_str().unwrap(),
+        "--report-dir",
+        dir.path().to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0);
+    assert!(stdout.contains("excluded=1"), "stdout: {stdout}");
+    assert!(stderr.contains("RF-DS-010"), "stderr: {stderr}");
+    assert!(stderr.contains("ghost_rule"), "stderr: {stderr}");
+}
