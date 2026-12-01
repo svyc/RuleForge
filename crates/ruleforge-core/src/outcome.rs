@@ -9,6 +9,8 @@ pub struct FieldHit {
     pub field: String,
     /// Valor do evento que disparou o match.
     pub value: serde_json::Value,
+    /// O motor forneceu uma representação sem valor original verificável.
+    pub value_is_normalized: bool,
 }
 
 /// Classe estável de erro de avaliação.

@@ -2,7 +2,10 @@
 
 use std::collections::HashMap;
 
-use rsigma_eval::{Engine, event::JsonEvent};
+use rsigma_eval::{
+    Engine,
+    event::{EventValue, JsonEvent},
+};
 use ruleforge_core::{
     model::DatasetEvent,
     outcome::{EvaluationOutcome, FieldHit, Outcome},
@@ -78,10 +81,7 @@ impl RsigmaEngine {
                 .map(|body| {
                     body.matched_fields
                         .iter()
-                        .map(|field| FieldHit {
-                            field: field.field.clone(),
-                            value: field.value.clone(),
-                        })
+                        .map(|field| field_hit(&payload, &field.field, &field.value))
                         .collect()
                 })
                 .unwrap_or_default();
@@ -107,6 +107,26 @@ impl RsigmaEngine {
     }
 }
 
+fn field_hit(payload: &Value, field: &str, reported: &Value) -> FieldHit {
+    // O JsonEvent do RSigma procura primeiro uma chave literal. Caminhos com
+    // arrays ou escapes podem representar vários valores; não adivinhe a origem.
+    let original = payload.get(field).or_else(|| {
+        if field.contains(['[', '\\']) {
+            return None;
+        }
+        field
+            .split('.')
+            .try_fold(payload, |value, key| value.as_object()?.get(key))
+    });
+    let verified = original
+        .filter(|value| *value == reported || EventValue::from(*value).to_json() == *reported);
+    FieldHit {
+        field: field.to_owned(),
+        value: verified.unwrap_or(reported).clone(),
+        value_is_normalized: verified.is_none(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -114,8 +134,17 @@ mod tests {
     use rsigma_parser::parse_condition;
     use tempfile::tempdir;
 
-    use super::RsigmaEngine;
+    use super::{RsigmaEngine, field_hit};
     use crate::{RuleLimits, load_rules_from_paths};
+
+    #[test]
+    fn ambiguous_array_evidence_is_marked_as_normalized() {
+        let payload = serde_json::json!({"rows": [{"Counter": 2}, {"Counter": 3}]});
+        let reported = serde_json::json!([2, 3]);
+        let hit = field_hit(&payload, "rows.Counter", &reported);
+        assert_eq!(hit.value, reported);
+        assert!(hit.value_is_normalized);
+    }
 
     #[test]
     fn a_rule_that_parses_but_fails_to_compile_returns_a_structured_error() {
