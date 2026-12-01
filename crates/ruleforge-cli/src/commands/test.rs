@@ -4,7 +4,10 @@ use std::{fs, path::PathBuf};
 
 use anyhow::Result;
 use clap::Args;
-use ruleforge_core::{baseline::Baseline, config::Config};
+use ruleforge_core::{
+    baseline::{BASELINE_SCHEMA_VERSION, Baseline},
+    config::Config,
+};
 use ruleforge_report::{to_json, to_markdown, to_terminal};
 
 use super::{
@@ -71,5 +74,12 @@ pub fn run_test(args: TestArgs, config: &Config) -> Result<()> {
 pub fn load_baseline(path: &PathBuf) -> Result<Baseline> {
     let contents = fs::read_to_string(path)?;
     let baseline: Baseline = serde_json::from_str(&contents)?;
+    if baseline.schema_version != BASELINE_SCHEMA_VERSION {
+        anyhow::bail!(
+            "unsupported baseline schema_version {} (supported: {})",
+            baseline.schema_version,
+            BASELINE_SCHEMA_VERSION
+        );
+    }
     Ok(baseline)
 }

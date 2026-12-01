@@ -254,3 +254,60 @@ fn recall_gate(metric_deltas: &[MetricDelta], threshold_pct: Option<f64>) -> Gat
         GateVerdict::Pass
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{DeltaKind, GateVerdict, MetricDelta, classify, recall_gate};
+
+    #[test]
+    fn classify_covers_every_delta_kind() {
+        assert_eq!(
+            classify("match", "no_match", "match"),
+            Some(DeltaKind::DetectionLost)
+        );
+        assert_eq!(
+            classify("match", "no_match", "no_match"),
+            Some(DeltaKind::NoiseRemoved)
+        );
+        assert_eq!(
+            classify("no_match", "match", "match"),
+            Some(DeltaKind::DetectionRecovered)
+        );
+        assert_eq!(
+            classify("no_match", "match", "no_match"),
+            Some(DeltaKind::NoiseAdded)
+        );
+        assert_eq!(
+            classify("match", "evaluation_error", "match"),
+            Some(DeltaKind::EvaluationDegraded)
+        );
+        assert_eq!(
+            classify("no_match", "evaluation_error", "no_match"),
+            Some(DeltaKind::EvaluationDegraded)
+        );
+        assert_eq!(
+            classify("evaluation_error", "match", "match"),
+            Some(DeltaKind::EvaluationRecovered)
+        );
+        assert_eq!(
+            classify("evaluation_error", "no_match", "no_match"),
+            Some(DeltaKind::EvaluationRecovered)
+        );
+        assert_eq!(classify("match", "match", "match"), None);
+        assert_eq!(classify("no_match", "no_match", "no_match"), None);
+    }
+
+    #[test]
+    fn recall_gate_fails_only_above_threshold() {
+        let drop = MetricDelta {
+            name: "recall",
+            before: 1.0,
+            after: 0.8,
+        };
+        assert_eq!(recall_gate(&[drop], None), GateVerdict::Pass);
+        assert_eq!(recall_gate(&[drop], Some(25.0)), GateVerdict::Pass);
+        assert_eq!(recall_gate(&[drop], Some(19.9)), GateVerdict::Fail);
+        // Sem delta de recall, não reprova.
+        assert_eq!(recall_gate(&[], Some(1.0)), GateVerdict::Pass);
+    }
+}

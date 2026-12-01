@@ -11,6 +11,7 @@ pub const BASELINE_SCHEMA_VERSION: u64 = 1;
 
 /// Baseline de um run: hashes dos insumos + outcomes congelados por regra.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Baseline {
     /// Versão do schema.
     pub schema_version: u64,
@@ -28,6 +29,7 @@ pub struct Baseline {
 
 /// Identidade e contagem do dataset na baseline.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BaselineDataset {
     /// Caminho do arquivo.
     pub path: String,
@@ -39,6 +41,7 @@ pub struct BaselineDataset {
 
 /// Snapshot de uma regra na baseline.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BaselineRule {
     /// Referência estável da regra.
     pub rule_ref: String,
@@ -58,6 +61,7 @@ pub struct BaselineRule {
 
 /// Matriz de confusão serializável.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BaselineMatrix {
     /// Verdadeiros positivos.
     pub tp: u64,
@@ -89,6 +93,7 @@ impl From<&ConfusionMatrix> for BaselineMatrix {
 
 /// Métricas congeladas (null-aware).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BaselineMetrics {
     /// Precisão.
     pub precision: BaselineMetric,
@@ -117,6 +122,7 @@ impl BaselineMetrics {
 
 /// Uma métrica congelada.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BaselineMetric {
     /// Valor, quando calculável.
     #[serde(skip_serializing_if = "Option::is_none")]

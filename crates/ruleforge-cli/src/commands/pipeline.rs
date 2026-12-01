@@ -8,6 +8,7 @@ use ruleforge_core::{
     clock::{Clock, SystemClock},
     config::Config,
     dataset::{DatasetLoadResult, load_dataset},
+    diagnostic::DiagnosticCode,
     metrics::compute_confusion_matrix,
     model::{EventId, RuleRef},
     outcome::Outcome,
@@ -77,7 +78,8 @@ pub fn evaluate(rules: &Path, dataset: &Path, config: &Config) -> Result<Evaluat
             let rule_ref = expectation.rule_ref.as_str();
             if !loaded.contains(rule_ref) && warned.insert(rule_ref.to_owned()) {
                 eprintln!(
-                    "RF-DS-010 {}: expectation references rule {rule_ref}, which is not loaded",
+                    "{} {}: expectation references rule {rule_ref}, which is not loaded",
+                    DiagnosticCode::UnknownRuleReference.as_str(),
                     dataset.path.display()
                 );
             }
