@@ -1,18 +1,16 @@
-$ ruleforge test --rules docs/examples/rules/whoami_v2.yml \
-    --dataset docs/examples/datasets/process_creation_demo.jsonl \
-    --baseline docs/examples/outputs/baseline_v1.json --report-dir docs/examples/outputs
+Suspicious Whoami Execution (49e1f2c3-8a9b-4c1d-9e2f-0123456789ab)
+  TP=4 FP=1 TN=3 FN=1 errors=0 excluded=1
+  precision=0.8 recall=0.8 f1=0.8 fpr=0.25 accuracy=0.7777777777777778
+  regression vs baseline:
+    detection_lost     evt-004 (expected match)
+    noise_removed      evt-007 (expected no_match)
+    metrics_delta    precision +0.0857  recall -0.2000  f1 -0.0333  fpr -0.2500
+  gates:
+    fail_on_new_fn           FAIL
+    fail_on_evaluation_error ok
+    warn_on_new_fp           ok
+    max_recall_drop_pct      ok
 
- rule  49e1f2c3… Suspicious Whoami Execution
-        TP=4  FP=1  TN=3  FN=1  excluded=1  eval_errors=0
-        precision=0.8000  recall=0.8000  F1=0.8000  FPR=0.2500
- regression vs baseline (created 2026-11-30T10:00:00Z):
-        detection_lost    evt-004 (expected match)      <-- novo FN
-        noise_removed     evt-007 (expected no_match)   <-- 1 FP removido
-        metrics_delta     recall -0.2000  precision +0.0857
- gates:
-        fail_on_new_fn          FAIL  (1)
-        fail_on_evaluation_error ok    (0)
-        warn_on_new_fp           ok    (0)
- exit code: 1  (gates reprovados)
- relatórios: report.json | report.md | baseline intacta
- dataset_hash e54842820357afb9…  rule_hash(v2) 635de7006ce0b854…
+error: quality gates failed
+
+exit code: 1

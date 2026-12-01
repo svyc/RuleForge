@@ -1,5 +1,6 @@
 //! Renderização de relatórios e resumos do RuleForge.
 
+pub mod fp;
 pub mod json;
 pub mod markdown;
 pub mod model;
