@@ -15,5 +15,8 @@ ruleforge-core.workspace = true
 ruleforge-report.workspace = true
 ruleforge-sigma.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true
