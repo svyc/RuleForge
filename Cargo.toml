@@ -21,7 +21,7 @@ clap = { version = "4.6", features = ["derive"] }
 jiff = "1"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 rsigma-eval = { version = "=0.28.0", default-features = false }
-rsigma-parser = { version = "=0.28.0", default-features = false }
+rsigma-parser = { version = "=0.31.0", default-features = false }
 ruleforge-core = { path = "crates/ruleforge-core" }
 ruleforge-report = { path = "crates/ruleforge-report" }
 ruleforge-sigma = { path = "crates/ruleforge-sigma" }
