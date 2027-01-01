@@ -855,7 +855,7 @@ dependencies = [
  "regex",
  "regex-syntax",
  "rsigma-ir",
- "rsigma-parser",
+ "rsigma-parser 0.28.0",
  "serde",
  "serde_json",
  "thiserror",
@@ -870,7 +870,7 @@ checksum = "db9b04bd50e6d7b207e34bc7109fa0d3e22eaa4c000de71bd4680fbb1402b18d"
 dependencies = [
  "base64",
  "ciborium",
- "rsigma-parser",
+ "rsigma-parser 0.28.0",
  "serde",
  "serde_json",
  "thiserror",
@@ -882,6 +882,25 @@ name = "rsigma-parser"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6534cbbaedd1bc87b678095ec85f589517abbf25b356230a656cc0dc6a63cce9"
+dependencies = [
+ "fancy-regex",
+ "globset",
+ "log",
+ "pest",
+ "pest_derive",
+ "regex-syntax",
+ "serde",
+ "serde_json",
+ "stacker",
+ "thiserror",
+ "yaml_serde",
+]
+
+[[package]]
+name = "rsigma-parser"
+version = "0.31.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "808e759433b73e5e0459553b3a5faa802f7a78ca18d05211a68c8aabd3f5e5cb"
 dependencies = [
  "fancy-regex",
  "globset",
@@ -938,7 +957,7 @@ name = "ruleforge-sigma"
 version = "1.1.2"
 dependencies = [
  "rsigma-eval",
- "rsigma-parser",
+ "rsigma-parser 0.31.0",
  "ruleforge-core",
  "serde_json",
  "tempfile",
