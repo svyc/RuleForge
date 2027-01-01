@@ -841,21 +841,23 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rsigma-eval"
-version = "0.28.0"
+version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "76a27b6ce0614d006dd7b87ab7798bb2d96aefeafdfebe09122db25a33170084"
+checksum = "305b213967334eec7acf4583ff0a4d8b9c67acf45dd8ce50fe9afccb897865d2"
 dependencies = [
  "ahash",
  "aho-corasick",
  "base64",
  "chrono",
  "flate2",
+ "hashbrown",
  "ipnet",
+ "libc",
  "log",
  "regex",
  "regex-syntax",
  "rsigma-ir",
- "rsigma-parser",
+ "rsigma-parser 0.31.0",
  "serde",
  "serde_json",
  "thiserror",
@@ -864,15 +866,17 @@ dependencies = [
 
 [[package]]
 name = "rsigma-ir"
-version = "0.28.0"
+version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db9b04bd50e6d7b207e34bc7109fa0d3e22eaa4c000de71bd4680fbb1402b18d"
+checksum = "1b62150eceb2d7f3615994a3f9760cf646b12c25851860ce14828648ed6415d7"
 dependencies = [
  "base64",
  "ciborium",
- "rsigma-parser",
+ "rsigma-parser 0.31.0",
  "serde",
+ "serde_ignored",
  "serde_json",
+ "stacker",
  "thiserror",
  "yaml_serde",
 ]
@@ -882,6 +886,25 @@ name = "rsigma-parser"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6534cbbaedd1bc87b678095ec85f589517abbf25b356230a656cc0dc6a63cce9"
+dependencies = [
+ "fancy-regex",
+ "globset",
+ "log",
+ "pest",
+ "pest_derive",
+ "regex-syntax",
+ "serde",
+ "serde_json",
+ "stacker",
+ "thiserror",
+ "yaml_serde",
+]
+
+[[package]]
+name = "rsigma-parser"
+version = "0.31.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "808e759433b73e5e0459553b3a5faa802f7a78ca18d05211a68c8aabd3f5e5cb"
 dependencies = [
  "fancy-regex",
  "globset",
@@ -938,7 +961,7 @@ name = "ruleforge-sigma"
 version = "1.1.2"
 dependencies = [
  "rsigma-eval",
- "rsigma-parser",
+ "rsigma-parser 0.28.0",
  "ruleforge-core",
  "serde_json",
  "tempfile",
@@ -1008,6 +1031,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "serde_ignored"
+version = "0.1.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "115dffd5f3853e06e746965a20dcbae6ee747ae30b543d91b0e089668bb07798"
+dependencies = [
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
